@@ -93,6 +93,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.1.0 | 1 | ab 1.7.0 | Datenformat-Prüfung, Schnittstelle dokumentiert, Quelle im Skill |
 | 1.2.0 | 1 | ab 1.8.0 | Audit: Sperre gegen Doppelklick, Schutz von Hand geänderter Formulare und geteilter Inhalte, vollständige Vorprüfung, Elternregel vereinheitlicht, `Update URI`, Deinstallation, Barrierefreiheit und Mobilansicht der Oberfläche |
 | 1.2.1 | 1 | ab 1.8.0 | SEO-Text ohne weiche Trennzeichen (Keyword-Erkennung) |
-| 1.3.0 | 1 | ab 1.9.0 | Schlüssel `seitenstatus` (veröffentlicht importieren im Wartungsmodus, E-70); Startseite und 404-Seite automatisch festlegen, auch bei unveränderten Seiten |
+| 1.3.0 | 1 | ab 1.9.0 | Schlüssel `seitenstatus` (veröffentlicht importieren im Wartungsmodus); Startseite und 404-Seite automatisch festlegen, auch bei unveränderten Seiten |
 | 1.3.1 | 1 | ab 1.9.0 | Oberfläche: Hauptknopf „Alles importieren und übernehmen …“ oben (alle Seiten, geteilte Inhalte, Überschreiben; Trockenlauf zuerst) |
 | 1.3.2 | 1 | ab 1.10.0 | eigenes Repository mit CI und Releases (Quelle für alle Projekte), Plugin URI; Code funktional unverändert gegenüber 1.3.1 |
+| 1.3.3 | 1 | ab 1.10.0 | Kommentare und Meldungen ohne Verweise auf interne Projektdokumente; funktional unverändert |

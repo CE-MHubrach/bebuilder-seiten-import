@@ -2,6 +2,9 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.3.3 – 06.12.2026
+- Kommentare und zwei Hinweistexte der Oberfläche ohne Verweise auf interne Projektdokumente (Entscheidungs-, Aufgaben- und Befundnummern). Funktional unverändert, Datenformat 1.
+
 ## 1.3.2 – 05.12.2026
 - Eigenes Repository `CE-MHubrach/bebuilder-seiten-import` als einzige Quelle; Projekte beziehen das Release-ZIP zu einer gepinnten Version, der Skill „website-produktionssystem“ verweist ab 1.10.0 hierher statt eine Kopie zu enthalten.
 - CI (PHP-Syntax 8.1/8.3, PHPCS, Versionsabgleich Kopf/`BSI_VERSION`, CHANGELOG, Gitleaks) und automatisches Release mit ZIP und `SHA256SUMS.txt`.

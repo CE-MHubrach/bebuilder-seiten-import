@@ -1,9 +1,9 @@
 <?php
 /**
- * Generator (A-22): erzeugt aus Komponenten-Spezifikation und Seitenfeldern
+ * Generator: erzeugt aus Komponenten-Spezifikation und Seitenfeldern
  * das BeBuilder-Array (mfn-page-items) für BeTheme 29.0.7.
  *
- * Datenmodell belegt am BeTheme-Quellcode 29.0.7 (A-21, E-55):
+ * Datenmodell belegt am BeTheme-Quellcode 29.0.7:
  * Sektion { uid, attr, wraps, mfn_global_section_id },
  * Wrap { uid, size, tablet_size, mobile_size, attr, items },
  * Element { type, uid, size, tablet_size, mobile_size, used_fonts, attr }
@@ -17,7 +17,7 @@
  *
  * Grundsätze:
  * - Nur Struktur, Spaltenbreiten, Projektklassen (Präfix aus der Projektkonfiguration) und Inhalte; keine Farben,
- *   Schriften oder Abstände in Builder-Feldern (Abstände über CSS-Klassen, E-56).
+ *   Schriften oder Abstände in Builder-Feldern (Abstände über CSS-Klassen).
  * - Texte werden escaped; { } und [ ] als Entitäten, weil BeTheme Titel und
  *   Inhalte durch be_dynamic_data und do_shortcode schickt. Ausnahme: Felder
  *   mit shortcode_sicher in Shortcode-Elementen (ohne [ ] " { } validiert).
@@ -39,7 +39,7 @@ function bsi_gen_daten() {
 
 /**
  * Rückruf, der eine Formular-Kennung (formulare/<id>.json) in einen
- * Contact-Form-7-Shortcode auflöst (E-58); setzt der Import.
+ * Contact-Form-7-Shortcode auflöst; setzt der Import.
  *
  * @param callable|false|null $setzen Neuer Rückruf, false zum Entfernen, null zum Abfragen.
  * @return callable|null
