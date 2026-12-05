@@ -1,0 +1,64 @@
+name: Release
+
+# Release automatisch nach grüner CI auf main, sobald BSI_VERSION neu ist.
+# Tag v<version> legt diese Action an; keine Tags von Hand.
+on:
+  workflow_run:
+    workflows: ["Prüfen"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Version und vorhandene Tags prüfen
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(grep -m1 "'BSI_VERSION'" bebuilder-seiten-import/bebuilder-seiten-import.php | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+          test -n "$v"
+          echo "v=${v}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${v}" >> "$GITHUB_OUTPUT"
+          if gh release view "v${v}" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/v${v}" >/dev/null 2>&1; then
+            echo "Release v${v} existiert bereits – nichts zu tun."
+            echo "neu=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "neu=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: ZIP und Prüfsumme bauen
+        if: steps.version.outputs.neu == 'true'
+        id: bauen
+        run: |
+          zip="bebuilder-seiten-import_${{ steps.version.outputs.v }}.zip"
+          zip -r -X "$zip" bebuilder-seiten-import -x '*.DS_Store' 'bebuilder-seiten-import/phpcs.xml.dist'
+          sha256sum "$zip" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          echo "zip=${zip}" >> "$GITHUB_OUTPUT"
+
+      - name: Tag und GitHub-Release anlegen
+        if: steps.version.outputs.neu == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "${TAG}" "${{ steps.bauen.outputs.zip }}" SHA256SUMS.txt \
+            --target "${SHA}" \
+            --title "BeBuilder Seiten-Import ${TAG}" \
+            --notes "Plugin BeBuilder Seiten-Import ${TAG#v}, Datenformat siehe bebuilder-seiten-import/README.md. Änderungen siehe CHANGELOG.md. Installation: ZIP unter Plugins → Installieren → Plugin hochladen; SHA-256 gegen SHA256SUMS.txt prüfen."

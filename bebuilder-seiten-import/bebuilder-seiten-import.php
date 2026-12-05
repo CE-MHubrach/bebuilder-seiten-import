@@ -1,0 +1,125 @@
+<?php
+/**
+ * Plugin Name:       BeBuilder Seiten-Import
+ * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
+ * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert das Child-Theme über den Filter bsi_projekt.
+ * Version:           1.3.2
+ * Requires at least: 6.5
+ * Requires PHP:      8.1
+ * Author:            Website-Produktionssystem
+ * License:           GPL-2.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       bebuilder-seiten-import
+ * Update URI:        false
+ *
+ * Teil des Website-Produktionssystems: Der Claude-Skill „website-produktionssystem“
+ * (ab 1.10.0, Referenz 04) erzeugt Specs, Seiten-JSON und Importdaten; dieses
+ * Plugin setzt sie in WordPress um. Quelle und Releases:
+ * https://github.com/CE-MHubrach/bebuilder-seiten-import
+ * Verbindlich ist die Schnittstelle in README.md (Datenformat, Projektkonfiguration,
+ * Elementtypen); beide Seiten ändern sie nur gemeinsam.
+ *
+ * Aufbau: inc/generator.php (Spec + Seitenfelder → BeBuilder-Array, ohne
+ * Datenbank), inc/import.php (Schreiben wie BeTheme, Stapel, Status,
+ * Zurücksetzen, Protokoll), inc/admin.php (Werkzeuge → Seiten-Import).
+ *
+ * Projektkonfiguration (Filter bsi_projekt, Array):
+ *   name             Anzeigename des Projekts.
+ *   version          Version der Projektdaten (z. B. Child-Theme-Version).
+ *   daten            Importdaten: specs, seiten, globale, formulare, quellen_sha256.
+ *   praefix          CSS-Präfix der Projektklassen (Standard „bsi“).
+ *   meta_praefix     Präfix der Post-Meta-Schlüssel (Standard „_bsi“).
+ *   platzhalter_bild Markup für Bildplatzhalter (optional).
+ *   honeypot_name    Name des CF7-Honeypot-Felds (Standard „website-url“).
+ *   layout           optional: header/footer je { shortcode, titel }, klassen.
+ *   startseite       page_id der Startseite (optional).
+ *   seite_404        page_id der 404-Seite (optional).
+ *
+ * @package bebuilder-seiten-import
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'BSI_VERSION', '1.3.2' );
+/** Hauptdatei (für plugin_basename). */
+define( 'BSI_DATEI', __FILE__ );
+/** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */
+define( 'BSI_DATENFORMAT', 1 );
+/** Getestete BeTheme-Version (E-19, E-55). */
+define( 'BSI_BETHEME_GETESTET', '29.0.7' );
+
+/**
+ * Liefert die Projektkonfiguration oder einen Schlüssel daraus.
+ *
+ * @param string|null $schluessel Schlüssel oder null für alles.
+ * @param mixed       $standard   Rückgabe, wenn der Schlüssel fehlt.
+ * @return mixed
+ */
+function bsi_projekt( $schluessel = null, $standard = null ) {
+	static $konfig = null;
+	if ( null === $konfig || ( defined( 'BSI_TEST' ) && BSI_TEST ) ) {
+		$neu = apply_filters( 'bsi_projekt', array() );
+		$neu = is_array( $neu ) ? $neu : array();
+		// Erst nach dem Laden des Themes zwischenspeichern; vorher ist der Filter noch nicht registriert.
+		if ( ! ( defined( 'BSI_TEST' ) && BSI_TEST ) && ! did_action( 'after_setup_theme' ) ) {
+			return null === $schluessel ? $neu : ( array_key_exists( $schluessel, $neu ) ? $neu[ $schluessel ] : $standard );
+		}
+		$konfig = $neu;
+	}
+	if ( null === $schluessel ) {
+		return $konfig;
+	}
+	return array_key_exists( $schluessel, $konfig ) ? $konfig[ $schluessel ] : $standard;
+}
+
+/**
+ * Prüft, ob die Importdaten des Projekts zum Plugin passen.
+ *
+ * @return string Leer, wenn passend; sonst Grund.
+ */
+function bsi_daten_pruefen() {
+	$daten = bsi_projekt( 'daten' );
+	if ( ! is_array( $daten ) || empty( $daten['seiten'] ) || empty( $daten['specs'] ) ) {
+		return 'Kein Projekt registriert oder Importdaten fehlen (Filter bsi_projekt, Schlüssel daten).';
+	}
+	if ( ! isset( $daten['format'] ) || BSI_DATENFORMAT !== (int) $daten['format'] ) {
+		return sprintf( 'Importdaten im Format %s, dieses Plugin erwartet Format %d. Importdaten mit dem passenden tools/baue_importdaten.py neu bauen oder Plugin aktualisieren (README.md, Schnittstelle).', isset( $daten['format'] ) ? (string) $daten['format'] : 'unbekannt', BSI_DATENFORMAT );
+	}
+	return '';
+}
+
+/**
+ * CSS-Klasse mit Projektpräfix (z. B. abc-tpl-hero).
+ *
+ * @param string $name Klassenname ohne Präfix.
+ * @return string
+ */
+function bsi_klasse( $name ) {
+	return sanitize_html_class( (string) bsi_projekt( 'praefix', 'bsi' ) ) . '-' . $name;
+}
+
+/**
+ * Post-Meta-Schlüssel mit Projektpräfix (z. B. _abc_page_id).
+ *
+ * @param string $name Schlüssel ohne Präfix.
+ * @return string
+ */
+function bsi_meta( $name ) {
+	return (string) bsi_projekt( 'meta_praefix', '_bsi' ) . '_' . $name;
+}
+
+/**
+ * Versionskennung für Prüfsummen: Projektdaten und Plugin.
+ *
+ * @return string
+ */
+function bsi_versionskennung() {
+	return (string) bsi_projekt( 'version', '' ) . '/' . BSI_VERSION;
+}
+
+// Nur in der Verwaltung laden (inkl. admin-post.php), nicht im Frontend und nicht bei admin-ajax.php (z. B. Heartbeat).
+if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() ) ) {
+	require_once __DIR__ . '/inc/generator.php';
+	require_once __DIR__ . '/inc/import.php';
+	require_once __DIR__ . '/inc/admin.php';
+}
