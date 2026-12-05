@@ -1,0 +1,98 @@
+# BeBuilder Seiten-Import (WordPress-Plugin)
+
+Erzeugt BeBuilder-Seiten für BeTheme aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Werkzeuge → Seiten-Import: Übersicht, Trockenlauf, „Alles importieren“, „Nur Geänderte“, Auswahl, geteilte Inhalte (Global Sections, Formulare, Header/Footer), Zurücksetzen, Protokoll, Startseite und 404-Seite festlegen.
+
+## Zusammenspiel mit dem Skill „website-produktionssystem“
+
+Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-Hälfte ist der Skill „website-produktionssystem“ (ab 1.10.0 verweist er auf dieses Repository; 1.7.0 bis 1.9.0 enthielten eine Kopie):
+
+| Skill (Claude) | Plugin (WordPress) |
+| --- | --- |
+| Komponenten-Spezifikationen `specs/components/*.json` nach Schema `specs/schema/komponente.schema.json` | liest Specs aus den Importdaten, erzeugt daraus Sektionen, Wraps und Elemente |
+| Seiten-JSON `pages/*.json`, Global Sections `pages/global/`, Formulare `formulare/*.json` | legt Seiten als Entwurf an, Global Sections als Template, Formulare in Contact Form 7 |
+| `tools/baue_importdaten.py` bündelt alles in `<child-theme>/import/<projekt>-daten.php` (Datenformat 1) | prüft das Datenformat und lehnt fremde Formate ab |
+| Child-Theme meldet das Projekt über den Filter `bsi_projekt` an (Vorlage `inc/projekt.php`) | liest Konfiguration, Präfixe und Layout aus dem Filter |
+| Referenz 04 beschreibt Generator, Import und Pilot und nennt die Mindestversion des Plugins | Quelle und Releases: dieses Repository (`CE-MHubrach/bebuilder-seiten-import`) |
+
+**Regel:** Die Schnittstelle unten ändern Skill und Plugin nur gemeinsam. Eine inkompatible Änderung erhöht `BSI_DATENFORMAT` im Plugin und `format` in `baue_importdaten.py` im selben Schritt; das Skill-CHANGELOG nennt die passende Plugin-Version, das Plugin-CHANGELOG (`CHANGELOG.md` dieses Repositorys) die passende Skill-Version. Projekte pinnen eine Plugin-Version samt SHA-256 und beziehen das Release-ZIP; sie kopieren den Code nicht.
+
+## Installation
+
+1. ZIP `bebuilder-seiten-import_<version>.zip` aus den [Releases dieses Repositorys](https://github.com/CE-MHubrach/bebuilder-seiten-import/releases), SHA-256 gegen `SHA256SUMS.txt` prüfen.
+2. Plugins → Installieren → Plugin hochladen, aktivieren (oder vorhandene Version ersetzen). Voraussetzungen: WordPress ab 6.5 (Laufzeittest mit 7.1.5), PHP ab 8.1, BeTheme (getestet 29.0.7), Child-Theme mit Filter `bsi_projekt`, für Formulare Contact Form 7 (Laufzeittest mit 6.2.6), optional CF7 Apps (Honeypot).
+3. Werkzeuge → Seiten-Import (Link auch in der Plugin-Liste). Vor dem ersten Import Backup.
+
+**Updates:** nur über das Release-ZIP. `Update URI: false` verhindert, dass WordPress ein gleichnamiges Plugin aus wordpress.org als Update anbietet.
+
+**Rollback:** ZIP der Vorversion aus den Releases hochladen und „Vorhandene Version ersetzen“. Inhalte bleiben unberührt; Formulare, die mit 1.2.0 importiert wurden, prüft 1.1.0 wieder nur am Formular-Markup.
+
+**Deinstallation:** löscht nur Protokoll, Sperre und Berichte des Plugins. Importierte Seiten, Templates, Formulare und ihre Meta-Schlüssel bleiben (gehören zur Website; bei Neuinstallation wieder erkannt).
+
+**Datenschutz:** Das Plugin erzeugt keine Ausgabe im Frontend, lädt dort keinen Code und stellt keine externen Anfragen. Das Protokoll (Option `bsi_protokoll`, 20 Einträge, nur für Administratoren sichtbar) speichert den Benutzernamen des auslösenden Administrators zur Nachvollziehbarkeit.
+
+## Schnittstelle (Datenformat 1)
+
+### Projektkonfiguration (Filter `bsi_projekt`, Array)
+
+| Schlüssel | Pflicht | Bedeutung |
+| --- | --- | --- |
+| `name` | ja | Anzeigename des Projekts |
+| `version` | ja | Version der Projektdaten (meist Child-Theme-Version); Teil der Prüfsummen |
+| `daten` | ja | Importdaten (siehe unten) |
+| `praefix` | empfohlen | CSS-Präfix der Projektklassen, z. B. `abc` → `abc-tpl-hero`, `abc-section--gerade` (Standard `bsi`) |
+| `meta_praefix` | empfohlen | Präfix der Post-Meta-Schlüssel, z. B. `_abc` (Standard `_bsi`); nach dem ersten Import nicht mehr ändern |
+| `layout` | nein | `klassen` (CSS-Basisklasse), `header`/`footer` je `shortcode` und `titel`; fehlt es, legt der Import keine Header-/Footer-Templates an |
+| `platzhalter_bild` | nein | Markup für Bildfelder mit Platzhalter (dekorativ, z. B. Inline-SVG) |
+| `honeypot_name` | nein | Feldname für `[honeypot …]` (Standard `website-url`) |
+| `startseite` | nein | page_id der Startseite (Knopf „Als Startseite festlegen“) |
+| `seite_404` | nein | page_id der 404-Seite (Knopf „Als 404-Seite in BeTheme setzen“) |
+| `seitenstatus` | nein | `publish` oder `draft` (Standard). Mit `publish` legt der Import Seiten veröffentlicht an und aktualisiert vom Import angelegte veröffentlichte Seiten, solange sie im BeBuilder unverändert sind; das Projekt setzt den Wert nur, solange die Website für Besucher gesperrt ist (Wartungsmodus). Startseite und 404-Seite legt der Import ab 1.3.0 automatisch fest. |
+
+### Importdaten
+
+```
+{
+  "format": 1,
+  "quellen_sha256": "<SHA-256 über alle Quelldateien>",
+  "specs":     { "<id>": <Komponenten-Spezifikation> },
+  "seiten":    { "<page_id>": <Seiten-JSON> },
+  "globale":   { "<template-id>": <Global Section>, "site": <Stammdaten für das Theme> },
+  "formulare": { "<id>": { "titel", "form", "mail", "messages" } }
+}
+```
+
+- **Spezifikation:** `id`, `spec_version`, `template_name`, `global_section`, `section` (u. a. `classes`, `container`), `wraps` (Breiten je Gerät, `classes`, `items`), optional `repeat`, `fields` (Typ, Pflicht, Längen, `shortcode_sicher`, `eintrag_felder` mit Typen `text`, `list`, `link`, `link_intern`). Schema: `specs/schema/komponente.schema.json`.
+- **Elementtypen (`items[].type`):** `heading` (mit `kicker`), `text` (Richtext-Absätze), `list` (Format `titel_text`), `link`, `linkliste`, `faq` (details/summary), `formular` (CF7-Shortcode), `button` (Breite „Inline“), `shortcode`, `image` (Platzhalter oder lokales Bild aus `/wp-content/uploads/`).
+- **Seiten-JSON:** `page_id`, `slug` (`""` = Startseite, Unterseiten mit `/`), `title`, `seo` (`title`, `description`, `keyword`, `index`), `sections[]` mit `template`, `spec_version` und `fields` oder `global: true`.
+- **Formular:** CF7-Markup; Platzhalter `{{honeypot}}` wird nur ersetzt, wenn ein Plugin den Tag `honeypot` registriert.
+- **Platzhalter in Texten:** `[…]` werden als Text ausgegeben; `{ } [ ]` werden als Entitäten geschrieben (BeTheme `be_dynamic_data`, `do_shortcode`). Felder mit `shortcode_sicher` dürfen keine `[ ] " { }` enthalten.
+
+### Was das Plugin schreibt
+
+- Seiten: Post-Typ `page`, Status Entwurf; `mfn-page-items`, `mfn-builder-preview`, `mfn-page-items-seo`, `Mfn_Helper::preparePostUpdate`; BeTheme-Seitenoptionen (Header/Footer-Template, Titel aus, Padding aus); Rank Math (`rank_math_title`, `_description`, `_focus_keyword`, `_robots`).
+- Global Sections und Header/Footer: Post-Typ `template` (veröffentlicht), `mfn_template_type` `section`/`header`/`footer`.
+- Formulare: Contact Form 7 über `wpcf7_save_contact_form()`.
+- Meta (Präfix aus `meta_praefix`): `_page_id`, `_global_id`, `_layout_id`, `_formular_id`, `_import`, `_import_hash`, `_import_items_hash`, `_import_form_hash`, `_import_formular_hash` (ab 1.2.0: Formular, Mail, Mail 2, Meldungen, Zusatzeinstellungen), `_import_vorher`.
+- Optionen: `bsi_protokoll` (letzte 20 Läufe, nicht automatisch geladen), `bsi_import.lock` (Sperre während eines Laufs, WordPress-eigene `WP_Upgrader`-Sperre, verfällt nach 10 Minuten); auf Knopfdruck `show_on_front`/`page_on_front` und in `betheme` die Schlüssel `error404-page`, `error404-header`, `error404-footer`.
+
+### Regeln
+
+- Nur Administratoren (`manage_options`), Nonce; Backup-Bestätigung vor dem ersten Import.
+- Nur Entwürfe werden geändert; veröffentlichte Seiten sind gesperrt, auch mit „Überschreiben“.
+- Erst prüfen, dann schreiben (Trockenlauf je Seite, Generatorfehler, Elternseite, BeBuilder-Änderung, Contact Form 7 aktiv, Formular- und Global-Section-Daten vorhanden).
+- Geteilte Inhalte (wirken auf alle Seiten) nur mit ausdrücklicher Option oder eigenem Knopf (mit Rückfrage). Von Hand geänderte geteilte Inhalte (BeBuilder bzw. Contact Form 7) ersetzt der Stapelimport nur mit „Überschreiben“; der Sammelknopf ersetzt sie nie, nur der Einzelknopf „Überschreiben“. Für Formulare gibt es kein Zurücksetzen.
+- Schreibende Aktionen laufen nie parallel (Sperre; ein Doppelklick wartet auf den ersten Lauf).
+- Lädt nur in der Verwaltung (`is_admin()`, nicht bei `admin-ajax.php`).
+- BeTheme-Version: getestet 29.0.7 (`BSI_BETHEME_GETESTET`); andere Versionen nur mit Bestätigung, danach Regressionslauf.
+
+## Versionen
+
+| Plugin | Datenformat | Skill | Änderung |
+| --- | --- | --- | --- |
+| 1.0.0 | 1 | 1.6.x | aus einem Projekt-Child-Theme herausgelöst, Stapelimport, Trockenlauf, Übersicht |
+| 1.1.0 | 1 | ab 1.7.0 | Datenformat-Prüfung, Schnittstelle dokumentiert, Quelle im Skill |
+| 1.2.0 | 1 | ab 1.8.0 | Audit: Sperre gegen Doppelklick, Schutz von Hand geänderter Formulare und geteilter Inhalte, vollständige Vorprüfung, Elternregel vereinheitlicht, `Update URI`, Deinstallation, Barrierefreiheit und Mobilansicht der Oberfläche |
+| 1.2.1 | 1 | ab 1.8.0 | SEO-Text ohne weiche Trennzeichen (Keyword-Erkennung) |
+| 1.3.0 | 1 | ab 1.9.0 | Schlüssel `seitenstatus` (veröffentlicht importieren im Wartungsmodus, E-70); Startseite und 404-Seite automatisch festlegen, auch bei unveränderten Seiten |
+| 1.3.1 | 1 | ab 1.9.0 | Oberfläche: Hauptknopf „Alles importieren und übernehmen …“ oben (alle Seiten, geteilte Inhalte, Überschreiben; Trockenlauf zuerst) |
+| 1.3.2 | 1 | ab 1.10.0 | eigenes Repository mit CI und Releases (Quelle für alle Projekte), Plugin URI; Code funktional unverändert gegenüber 1.3.1 |

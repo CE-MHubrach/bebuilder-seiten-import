@@ -1,0 +1,16 @@
+# Changelog BeBuilder Seiten-Import
+
+Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
+
+## 1.3.2 – 05.12.2026
+- Eigenes Repository `CE-MHubrach/bebuilder-seiten-import` als einzige Quelle; Projekte beziehen das Release-ZIP zu einer gepinnten Version, der Skill „website-produktionssystem“ verweist ab 1.10.0 hierher statt eine Kopie zu enthalten.
+- CI (PHP-Syntax 8.1/8.3, PHPCS, Versionsabgleich Kopf/`BSI_VERSION`, CHANGELOG, Gitleaks) und automatisches Release mit ZIP und `SHA256SUMS.txt`.
+- Plugin-Kopf mit `Plugin URI`; Beispiele und Kommentare ohne Projektbezug. Code funktional unverändert gegenüber 1.3.1, Datenformat 1.
+
+## Frühere Versionen (entstanden im ersten Projekt)
+- 1.3.1: Hauptknopf „Alles importieren und übernehmen …“ oben.
+- 1.3.0: Projektschlüssel `seitenstatus` (veröffentlicht importieren im Wartungsmodus); Startseite und 404-Seite automatisch.
+- 1.2.1: SEO-Text ohne weiche Trennzeichen.
+- 1.2.0: Audit: Sperre gegen Doppelklick, Schutz von Hand geänderter Inhalte, vollständige Vorprüfung, `Update URI`, Deinstallation, Barrierefreiheit der Oberfläche.
+- 1.1.0: Prüfung des Datenformats, Schnittstelle dokumentiert.
+- 1.0.0: aus einem Child-Theme herausgelöst; Stapelimport, Trockenlauf, Übersicht.
