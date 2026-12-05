@@ -1,6 +1,6 @@
 <?php
 /**
- * Import (A-22/A-23): legt Seiten aus den gebündelten Seiten-JSON als Entwurf an
+ * Import: legt Seiten aus den gebündelten Seiten-JSON als Entwurf an
  * und speichert das vom Generator erzeugte BeBuilder-Array wie BeTheme selbst.
  *
  * Global Sections (z. B. CTA-Band) legt der Import als veröffentlichtes
@@ -8,8 +8,9 @@
  *
  * Werkzeuge → Seiten-Import (inc/admin.php). Nur für Administratoren
  * (manage_options), mit Nonce; vor dem ersten Import Bestätigung des Backups.
- * Schreibt nur Entwürfe; veröffentlichte Seiten werden nie verändert. Ablauf
- * (F-035): erst ein Durchlauf ohne Schreiben (Generatorfehler, Entwurf,
+ * Schreibt nur Entwürfe; veröffentlichte Seiten nur mit Projektschlüssel
+ * seitenstatus = publish (bsi_import_zielstatus). Ablauf: erst ein
+ * Durchlauf ohne Schreiben (Generatorfehler, Entwurf,
  * Elternseite, BeBuilder-Änderung), erst danach werden Global Sections,
  * Formulare und die Seite geschrieben. Bestehende Global Sections und
  * Formulare wirken auf alle Seiten; sie werden nur mit der eigenen Option
@@ -19,7 +20,7 @@
  * geändert, bricht der Import ab, außer „Überschreiben“ ist gesetzt
  * (der vorherige Stand bleibt in <meta_praefix>_import_vorher).
  *
- * Speicherweg nach BeTheme 29.0.7 (A-21): builder-storage lesen und gleich
+ * Speicherweg nach BeTheme 29.0.7: builder-storage lesen und gleich
  * kodieren, mfn-page-items, mfn-builder-preview (Vorschau) und mfn-page-items-seo
  * schreiben, mfn-page-object löschen, Mfn_Helper::preparePostUpdate aufrufen
  * (functions/builder/class-mfn-builder-admin.php 3309–3367; visual-builder/visual-builder.php 395–416).
@@ -106,7 +107,7 @@ function bsi_import_finde_seite( $page_id ) {
 }
 
 /**
- * Seitenstatus beim Import (E-70): Das Projekt meldet über bsi_projekt( 'seitenstatus' )
+ * Seitenstatus beim Import: Das Projekt meldet über bsi_projekt( 'seitenstatus' )
  * „publish“, solange die Website im Wartungsmodus ist; sonst gilt „draft“.
  *
  * @return string publish oder draft.
@@ -133,7 +134,7 @@ function bsi_import_beschreibbar( $post_id ) {
 
 /**
  * Setzt Startseite und 404-Seite des Projekts, sobald die Seiten importiert sind
- * und die Einstellung noch nicht stimmt (E-70).
+ * und die Einstellung noch nicht stimmt.
  *
  * @param string $page_id Kennung der gerade importierten Seite.
  * @param int    $post_id Post-ID.
@@ -224,7 +225,7 @@ function bsi_import_dekodiere( $wert ) {
 	if ( ! is_string( $wert ) || '' === $wert ) {
 		return false;
 	}
-	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- BeTheme-Speicherformat "encode" (A-21).
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- BeTheme-Speicherformat "encode".
 	$roh = base64_decode( $wert, true );
 	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- ohne Klassen, wie BeTheme (visual-builder-class.php 962).
 	return false === $roh ? false : unserialize( $roh, array( 'allowed_classes' => false ) );
@@ -240,7 +241,7 @@ function bsi_import_dekodiere( $wert ) {
  */
 function bsi_import_schreibe( $post_id, $gen, &$erg ) {
 	if ( 'encode' === bsi_import_speicherart() ) {
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode,WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- BeTheme-Speicherformat "encode" (A-21).
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode,WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- BeTheme-Speicherformat "encode".
 		$wert = base64_encode( serialize( $gen['items'] ) );
 	} else {
 		$wert = wp_slash( $gen['items'] );
@@ -359,7 +360,7 @@ function bsi_import_honeypot_verfuegbar() {
 }
 
 /**
- * Legt ein Contact-Form-7-Formular aus formulare/<id>.json an oder aktualisiert es (E-58)
+ * Legt ein Contact-Form-7-Formular aus formulare/<id>.json an oder aktualisiert es
  * und liefert den Shortcode. Weg wie CF7 selbst: wpcf7_save_contact_form(),
  * WPCF7_ContactForm::shortcode() (contact-form-7 6.2.6, includes/contact-form-functions.php 297 ff.,
  * includes/contact-form.php 1261 ff. und 1350 ff.).
@@ -653,7 +654,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 	$version = bsi_import_betheme_version();
 	$seite   = $daten['seiten'][ $page_id ];
 
-	// 1. Durchlauf ohne Schreiben (F-035).
+	// 1. Durchlauf ohne Schreiben.
 	$gen = bsi_import_vorpruefung( $seite, $daten );
 	foreach ( $gen['uebersprungen'] as $u ) {
 		$erg['hinweise'][] = 'Übersprungen: ' . $u;
@@ -675,7 +676,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 	$post_id = bsi_import_finde_seite( $page_id );
 	if ( $post_id ) {
 		if ( ! bsi_import_beschreibbar( $post_id ) ) {
-			$erg['meldungen'][] = 'Die Seite ist kein Entwurf mehr; der Import ändert nur Entwürfe (veröffentlichte Seiten nur im Wartungsmodus, E-70).';
+			$erg['meldungen'][] = 'Die Seite ist kein Entwurf mehr; der Import ändert nur Entwürfe (veröffentlichte Seiten nur im Wartungsmodus).';
 			return $erg;
 		}
 		$geaendert = bsi_import_items_hash( $post_id ) !== get_post_meta( $post_id, bsi_meta( 'import_items_hash' ), true );
@@ -784,7 +785,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 }
 
 /**
- * Veröffentlicht einen Entwurf, wenn das Projekt veröffentlicht importiert (E-70).
+ * Veröffentlicht einen Entwurf, wenn das Projekt veröffentlicht importiert.
  * Nach dem Livegang (Zielstatus draft) bleibt der Status unverändert.
  *
  * @param int   $post_id Post-ID.
@@ -799,7 +800,7 @@ function bsi_import_status_setzen( $post_id, &$erg ) {
 			),
 			true
 		);
-		$erg['hinweise'][] = is_wp_error( $r ) ? 'Veröffentlichen fehlgeschlagen: ' . $r->get_error_message() : 'Veröffentlicht (Wartungsmodus aktiv, E-70).';
+		$erg['hinweise'][] = is_wp_error( $r ) ? 'Veröffentlichen fehlgeschlagen: ' . $r->get_error_message() : 'Veröffentlicht (Wartungsmodus aktiv).';
 		if ( ! is_wp_error( $r ) && bsi_import_items_hash( $post_id ) !== get_post_meta( $post_id, bsi_meta( 'import_items_hash' ), true ) && '' !== (string) get_post_meta( $post_id, bsi_meta( 'import_items_hash' ), true ) ) {
 			$erg['hinweise'][] = 'Achtung: Beim Veröffentlichen hat sich der Seiteninhalt geändert (Hook eines Themes oder Plugins). Bitte Seite prüfen und neu importieren.';
 		}
@@ -1062,7 +1063,7 @@ function bsi_import_stapel( $ids, $optionen ) {
 		if ( ! in_array( $zeile['aktion'], array( 'anlegen', 'aktualisieren' ), true ) ) {
 			$zusatz = array( 'hinweise' => array() );
 			if ( 'unveraendert' === $zeile['aktion'] && $zeile['post_id'] ) {
-				// E-70: auch unveränderte Seiten veröffentlichen und Startseite/404 festlegen.
+				// Auch unveränderte Seiten veröffentlichen und Startseite/404 festlegen.
 				bsi_import_status_setzen( $zeile['post_id'], $zusatz );
 				bsi_import_sonderseiten( $zeile['page_id'], $zeile['post_id'], $zusatz );
 			}
