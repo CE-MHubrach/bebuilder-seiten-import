@@ -47,6 +47,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | `startseite` | nein | page_id der Startseite (Knopf „Als Startseite festlegen“) |
 | `seite_404` | nein | page_id der 404-Seite (Knopf „Als 404-Seite in BeTheme setzen“) |
 | `einstellungen` | nein | Grundeinstellungen: `wordpress` (Option → Wert; erlaubt nur `blogname`, `blogdescription`, `timezone_string`, `date_format`, `time_format`, `start_of_week`, `permalink_structure`, `default_comment_status`, `default_ping_status`, `default_pingback_flag`, `comment_registration`, `comment_moderation`, `comments_notify`, `moderation_notify`, `close_comments_for_old_posts`, `close_comments_days_old`, `show_comments_cookies_opt_in`, `show_avatars`, `avatar_default`, `users_can_register`, `blog_public`, `rss_use_excerpt`, `uploads_use_yearmonth_folders`; Werte Text oder Zahl) und `betheme` (Schlüssel der Option `betheme` → Text, Zahl oder Liste von Texten, z. B. `google-font-mode`). Übernehmen erst nach Trockenlauf und Rückfrage; Zurücksetzen auf den Stand davor. Die BeTheme-Option wird direkt geschrieben, ohne Validierungs-Hooks der Theme Options. |
+| `medien` | nein | Medien aus dem Child-Theme: Kennung (`a-z0-9-`) → `datei` (Pfad relativ zum Child-Theme, `webp`, `avif`, `jpg`, `jpeg`, `png`), `alt`, `titel`. Bildfelder verweisen mit `medien:<kennung>`; die Übernahme in die Mediathek ist ein geteilter Inhalt. Setzt den Standard-Upload-Ordner `/wp-content/uploads/` voraus. |
 | `seitenstatus` | nein | `publish` oder `draft` (Standard). Mit `publish` legt der Import Seiten veröffentlicht an und aktualisiert vom Import angelegte veröffentlichte Seiten, solange sie im BeBuilder unverändert sind; das Projekt setzt den Wert nur, solange die Website für Besucher gesperrt ist (Wartungsmodus). Startseite und 404-Seite legt der Import ab 1.3.0 automatisch fest. |
 
 ### Importdaten
@@ -65,6 +66,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 - **Spezifikation:** `id`, `spec_version`, `template_name`, `global_section`, `section` (u. a. `classes`, `container`), `wraps` (Breiten je Gerät, `classes`, `items`), optional `repeat`, `fields` (Typ, Pflicht, Längen, `shortcode_sicher`, `eintrag_felder` mit Typen `text`, `list`, `link`, `link_intern`). Schema: `specs/schema/komponente.schema.json`.
 - **Elementtypen (`items[].type`):** `heading` (mit `kicker`), `text` (Richtext-Absätze), `list` (Format `titel_text`), `link`, `linkliste`, `faq` (details/summary), `formular` (CF7-Shortcode), `button` (Breite „Inline“), `shortcode`, `image` (Platzhalter oder lokales Bild aus `/wp-content/uploads/`; mit `optional: true` und leerem Wert kein Element).
 - **Seiten-JSON:** `page_id`, `slug` (`""` = Startseite, Unterseiten mit `/`), `title`, `seo` (`title`, `description`, `keyword`, `index`), `sections[]` mit `template`, `spec_version` und `fields` oder `global: true`.
+- **Bildwerte:** lokale Datei `/wp-content/uploads/…`, `medien:<kennung>` (ab 1.5.0) oder `[Platzhalter]`.
 - **Formular:** CF7-Markup; Platzhalter `{{honeypot}}` wird nur ersetzt, wenn ein Plugin den Tag `honeypot` registriert.
 - **Platzhalter in Texten:** `[…]` werden als Text ausgegeben; `{ } [ ]` werden als Entitäten geschrieben (BeTheme `be_dynamic_data`, `do_shortcode`). Felder mit `shortcode_sicher` dürfen keine `[ ] " { }` enthalten.
 
@@ -73,6 +75,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 - Seiten: Post-Typ `page`, Status Entwurf; `mfn-page-items`, `mfn-builder-preview`, `mfn-page-items-seo`, `Mfn_Helper::preparePostUpdate`; BeTheme-Seitenoptionen (Header/Footer-Template, Titel aus, Padding aus); Rank Math (`rank_math_title`, `_description`, `_focus_keyword`, `_robots`).
 - Global Sections und Header/Footer: Post-Typ `template` (veröffentlicht), `mfn_template_type` `section`/`header`/`footer`.
 - Formulare: Contact Form 7 über `wpcf7_save_contact_form()`.
+- Medien (ab 1.5.0): Mediathek über `media_handle_sideload()`, Alt-Text `_wp_attachment_image_alt`, Meta `_medien_id`, `_medien_hash` (mit Präfix).
 - Meta (Präfix aus `meta_praefix`): `_page_id`, `_global_id`, `_layout_id`, `_formular_id`, `_import`, `_import_hash`, `_import_items_hash`, `_import_form_hash`, `_import_formular_hash` (ab 1.2.0: Formular, Mail, Mail 2, Meldungen, Zusatzeinstellungen), `_import_vorher`.
 - Optionen: `bsi_protokoll` (letzte 20 Läufe, nicht automatisch geladen), `bsi_import.lock` (Sperre während eines Laufs, WordPress-eigene `WP_Upgrader`-Sperre, verfällt nach 10 Minuten); auf Knopfdruck `show_on_front`/`page_on_front` und in `betheme` die Schlüssel `error404-page`, `error404-header`, `error404-footer`; ab 1.4.0 auf Knopfdruck die unter `einstellungen` konfigurierten Optionen und `bsi_einstellungen_vorher` (Sicherung für Zurücksetzen, nicht automatisch geladen).
 
@@ -100,3 +103,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.3.3 | 1 | ab 1.10.0 | Kommentare und Meldungen ohne Verweise auf interne Projektdokumente; funktional unverändert |
 | 1.3.4 | 1 | ab 1.10.0 | optionales Bild ohne Wert erzeugt kein Element statt Platzhalter „[Bild folgt]“ |
 | 1.4.0 | 1 | ab 1.10.0 | Projektschlüssel `einstellungen`: WordPress- und BeTheme-Grundeinstellungen mit Trockenlauf, Übernehmen und Zurücksetzen |
+| 1.5.0 | 1 | ab 1.10.0 | Projektschlüssel `medien`: Bilder aus dem Child-Theme in die Mediathek, Bildwerte `medien:<kennung>` |

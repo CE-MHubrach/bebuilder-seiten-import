@@ -717,6 +717,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 			return bsi_import_formular( $kennung, $daten, $optionen, $erg );
 		}
 	);
+	bsi_gen_medien_rueckruf( 'bsi_medien_pfad' );
 	$gen = bsi_gen_seite(
 		$seite,
 		$daten['specs'],
@@ -726,6 +727,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 		}
 	);
 	bsi_gen_formular_rueckruf( false );
+	bsi_gen_medien_rueckruf( false );
 	if ( $gen['fehler'] || count( $erg['meldungen'] ) > $anzahl_vorher ) {
 		$erg['meldungen'] = array_merge( $erg['meldungen'], $gen['fehler'] );
 		return $erg;
@@ -833,7 +835,7 @@ function bsi_import_benutzte_specs( $seite, $daten ) {
  */
 function bsi_import_daten_hash( $page_id, $daten ) {
 	$seite = $daten['seiten'][ $page_id ];
-	return md5( wp_json_encode( $seite ) . wp_json_encode( bsi_import_benutzte_specs( $seite, $daten ) ) . wp_json_encode( $daten['globale'] ) . wp_json_encode( isset( $daten['formulare'] ) ? $daten['formulare'] : array() ) . bsi_versionskennung() );
+	return md5( wp_json_encode( $seite ) . wp_json_encode( bsi_import_benutzte_specs( $seite, $daten ) ) . wp_json_encode( $daten['globale'] ) . wp_json_encode( isset( $daten['formulare'] ) ? $daten['formulare'] : array() ) . wp_json_encode( bsi_medien_zuordnung() ) . bsi_versionskennung() );
 }
 
 /**
@@ -897,6 +899,7 @@ function bsi_import_vorpruefung( $seite, $daten ) {
 			return '[contact-form-7 id="0"]';
 		}
 	);
+	bsi_gen_medien_rueckruf( 'bsi_medien_pfad' );
 	$gen = bsi_gen_seite(
 		$seite,
 		$daten['specs'],
@@ -910,6 +913,7 @@ function bsi_import_vorpruefung( $seite, $daten ) {
 		}
 	);
 	bsi_gen_formular_rueckruf( false );
+	bsi_gen_medien_rueckruf( false );
 	$gen['fehler'] = array_merge( $fehlt, $gen['fehler'] );
 	return $gen;
 }
@@ -1143,7 +1147,7 @@ function bsi_import_geteilte_status() {
 			'zustand' => bsi_import_zustand_template( $id, bsi_import_hash_layout( $art ) ),
 		);
 	}
-	return $liste;
+	return array_merge( bsi_medien_status(), $liste );
 }
 
 /**
@@ -1194,6 +1198,11 @@ function bsi_import_geteilte_aktualisieren( $nur, $ueberschreiben = false ) {
 			$ok = (bool) bsi_import_global( $obj['kennung'], $daten, $optionen, $erg );
 		} elseif ( 'formular' === $obj['typ'] ) {
 			$ok = '' !== bsi_import_formular( $obj['kennung'], $daten, $optionen, $erg );
+		} elseif ( 'medium' === $obj['typ'] ) {
+			$ok = 'fehler' !== $obj['zustand'] && (bool) bsi_medien_uebernehmen( $obj['kennung'], $erg );
+			if ( 'fehler' === $obj['zustand'] ) {
+				$erg['meldungen'][] = "Medium {$obj['kennung']}: Datei fehlt oder Pfad unzulässig.";
+			}
 		} else {
 			$ok = (bool) bsi_import_layout( $obj['kennung'], $optionen, $erg );
 		}

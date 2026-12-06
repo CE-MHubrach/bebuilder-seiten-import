@@ -320,7 +320,7 @@ function bsi_admin_sperre_aktiv() {
  */
 function bsi_admin_optionen( $optionen, $versteckt = false ) {
 	$felder = array(
-		'bsi_globale'        => array( 'globale', __( 'Geteilte Inhalte aktualisieren (Global Sections, Formulare, Header/Footer) – wirkt sofort auf alle Seiten, auch veröffentlichte', 'bebuilder-seiten-import' ) ),
+		'bsi_globale'        => array( 'globale', __( 'Geteilte Inhalte aktualisieren (Global Sections, Formulare, Header/Footer, Medien) – wirkt sofort auf alle Seiten, auch veröffentlichte', 'bebuilder-seiten-import' ) ),
 		'bsi_ueberschreiben' => array( 'ueberschreiben', __( 'Überschreiben: auch von Hand geänderte Inhalte ersetzen (Seiten und Templates lassen sich danach zurücksetzen, Formulare nicht)', 'bebuilder-seiten-import' ) ),
 	);
 	if ( BSI_BETHEME_GETESTET !== bsi_import_betheme_version() ) {
@@ -347,7 +347,7 @@ function bsi_admin_optionen( $optionen, $versteckt = false ) {
 function bsi_admin_hauptaktion( $ziel ) {
 	echo '<div class="bsi-haupt" style="max-width:720px;margin:1.5em 0;padding:1em 1.25em;border:1px solid #c3c4c7;border-left:4px solid #2271b1;background:#fff">';
 	echo '<h2 style="margin-top:0">' . esc_html__( 'Alles importieren', 'bebuilder-seiten-import' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Übernimmt alle Seiten, Global Sections, Formulare und Header/Footer aus den Projektdaten und ersetzt dabei auch Änderungen von Hand. Zuerst zeigt ein Trockenlauf, was geschrieben wird.', 'bebuilder-seiten-import' ) . '</p>';
+	echo '<p>' . esc_html__( 'Übernimmt alle Seiten, Global Sections, Formulare, Header/Footer und Medien aus den Projektdaten und ersetzt dabei auch Änderungen von Hand. Zuerst zeigt ein Trockenlauf, was geschrieben wird.', 'bebuilder-seiten-import' ) . '</p>';
 	echo '<form method="post" action="' . $ziel . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
 	wp_nonce_field( 'bsi_import' );
 	echo '<input type="hidden" name="action" value="bsi_import"><input type="hidden" name="bsi_globale" value="1"><input type="hidden" name="bsi_ueberschreiben" value="1">';
@@ -417,10 +417,11 @@ function bsi_admin_seite() {
 			'global'   => 'Global Section',
 			'formular' => 'Contact Form 7',
 			'layout'   => 'Header/Footer-Template',
+			'medium'   => __( 'Medium (Mediathek)', 'bebuilder-seiten-import' ),
 		);
 		$link   = $o['post_id'] ? bsi_admin_bearbeiten_link( $o['post_id'], '#' . (int) $o['post_id'], $o['titel'] ) : '';
 		echo '<tr><td>' . esc_html( $o['titel'] ) . ( $link ? ' ' . $link : '' ) . '</td><td>' . esc_html( $arten[ $o['typ'] ] ) . '</td><td>' . bsi_admin_marke( $o['zustand'] ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- bsi_admin_marke und Link escaped.
-		if ( 'aktuell' !== $o['zustand'] ) {
+		if ( ! in_array( $o['zustand'], array( 'aktuell', 'fehler' ), true ) ) {
 			$texte = array(
 				'neu'                => __( 'Anlegen', 'bebuilder-seiten-import' ),
 				'von_hand_geaendert' => __( 'Überschreiben', 'bebuilder-seiten-import' ),

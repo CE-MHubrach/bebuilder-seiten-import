@@ -2,6 +2,11 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.5.0 – 06.12.2026
+- Neu: Projektschlüssel `medien` (optional): Kennung → `datei` (relativ zum Child-Theme, webp/avif/jpg/jpeg/png), `alt`, `titel`. Bildfelder dürfen `medien:<kennung>` enthalten. Medien erscheinen unter „Geteilte Inhalte“ (Typ „Medium“) und werden mit „Anlegen“ bzw. „Alles importieren“ in die Mediathek übernommen (`media_handle_sideload`, Alt-Text, Meta `<praefix>_medien_id` und `_medien_hash`). Geänderte Datei oder geänderter Alt-Text: neue Mediendatei, die alte bleibt erhalten.
+- Generator: `medien:<kennung>` wird beim Import in den Pfad `/wp-content/uploads/…` der übernommenen Datei aufgelöst (`bsi_gen_medien_rueckruf`); ohne übernommene Datei Platzhalter mit Hinweis. Unbekannte Kennung ist ein Fehler. Bildwerte aus Wiederholgruppen werden jetzt ebenfalls auf lokale Mediendateien geprüft.
+- Seitenstatus berücksichtigt die Zuordnung der Medien (nach der Übernahme „Daten geändert“, Neuimport ersetzt Platzhalter). Datenformat 1, kompatibel.
+
 ## 1.4.0 – 06.12.2026
 - Neu: Projektschlüssel `einstellungen` (optional) mit `wordpress` (Option → Wert, nur aus einer festen Liste: Allgemein, Diskussion, Lesen, Medien, Permalinks) und `betheme` (Schlüssel der Option `betheme` → Text, Zahl oder Liste von Texten). Abschnitt „Einstellungen“ unter Werkzeuge → Seiten-Import: Trockenlauf mit Ist/Soll und Zustand, Knopf „Einstellungen übernehmen“ (Rückfrage, Backup-Bestätigung wie beim ersten Import, Sperre, Protokoll), „Einstellungen zurücksetzen“ (Stand davor, Option `bsi_einstellungen_vorher`, wechselseitig). Permalink-Änderung leert die Rewrite-Regeln. Unbekannte BeTheme-Schlüssel werden als „neuer Schlüssel“ angezeigt, unzulässige Optionen und Werte abgelehnt. Deinstallation entfernt `bsi_einstellungen_vorher`. Datenformat 1, kompatibel.
 
