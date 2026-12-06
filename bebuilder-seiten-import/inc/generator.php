@@ -562,6 +562,9 @@ function bsi_gen_item( $spec, $item, $felder, $uid, &$bericht ) {
 		case 'image':
 			$src = bsi_gen_ersetze( isset( $item['src'] ) ? $item['src'] : '', $felder );
 			$alt = bsi_gen_ersetze( isset( $item['alt'] ) ? $item['alt'] : '', $felder );
+			if ( '' === $src && ! empty( $item['optional'] ) ) {
+				return null; // Optionales Bild ohne Wert: kein Element, kein Platzhalter.
+			}
 			if ( '' === $src || bsi_gen_ist_platzhalter( $src ) ) {
 				$hinweis = '' === $src ? '[Bild folgt]' : $src;
 				$format  = isset( $item['seitenverhaeltnis'] ) ? str_replace( ':', '-', $item['seitenverhaeltnis'] ) : '4-5';
