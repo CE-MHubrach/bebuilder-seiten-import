@@ -19,7 +19,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 ## Installation
 
 1. ZIP `bebuilder-seiten-import_<version>.zip` aus den [Releases dieses Repositorys](https://github.com/CE-MHubrach/bebuilder-seiten-import/releases), SHA-256 gegen `SHA256SUMS.txt` prüfen.
-2. Plugins → Installieren → Plugin hochladen, aktivieren (oder vorhandene Version ersetzen). Voraussetzungen: WordPress ab 6.5 (Laufzeittest mit 7.1.5), PHP ab 8.1, BeTheme (getestet 29.0.7), Child-Theme mit Filter `bsi_projekt`, für Formulare Contact Form 7 (Laufzeittest mit 6.2.6), optional CF7 Apps (Honeypot).
+2. Plugins → Installieren → Plugin hochladen, aktivieren (oder vorhandene Version ersetzen). Voraussetzungen: WordPress ab 6.5 (Laufzeittest mit 7.1.5), PHP ab 8.1, BeTheme (getestet 29.0.8), Child-Theme mit Filter `bsi_projekt`, für Formulare Contact Form 7 (Laufzeittest mit 6.2.6), optional CF7 Apps (Honeypot).
 3. Werkzeuge → Seiten-Import (Link auch in der Plugin-Liste). Vor dem ersten Import Backup.
 
 **Updates:** nur über das Release-ZIP. `Update URI: false` verhindert, dass WordPress ein gleichnamiges Plugin aus wordpress.org als Update anbietet.
@@ -87,7 +87,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 - Geteilte Inhalte (wirken auf alle Seiten) nur mit ausdrücklicher Option oder eigenem Knopf (mit Rückfrage). Von Hand geänderte geteilte Inhalte (BeBuilder bzw. Contact Form 7) ersetzt der Stapelimport nur mit „Überschreiben“; der Sammelknopf ersetzt sie nie, nur der Einzelknopf „Überschreiben“. Für Formulare gibt es kein Zurücksetzen.
 - Schreibende Aktionen laufen nie parallel (Sperre; ein Doppelklick wartet auf den ersten Lauf).
 - Lädt nur in der Verwaltung (`is_admin()`, nicht bei `admin-ajax.php`).
-- BeTheme-Version: getestet 29.0.7 (`BSI_BETHEME_GETESTET`); andere Versionen nur mit Bestätigung, danach Regressionslauf.
+- BeTheme-Version: getestet 29.0.8 (`BSI_BETHEME_GETESTET`); andere Versionen nur mit Bestätigung, danach Regressionslauf.
 
 ## Versionen
 
@@ -104,3 +104,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.3.4 | 1 | ab 1.10.0 | optionales Bild ohne Wert erzeugt kein Element statt Platzhalter „[Bild folgt]“ |
 | 1.4.0 | 1 | ab 1.10.0 | Projektschlüssel `einstellungen`: WordPress- und BeTheme-Grundeinstellungen mit Trockenlauf, Übernehmen und Zurücksetzen |
 | 1.5.0 | 1 | ab 1.10.0 | Projektschlüssel `medien`: Bilder aus dem Child-Theme in die Mediathek, Bildwerte `medien:<kennung>` |
+| 1.5.1 | 1 | ab 1.10.0 | getestete BeTheme-Version 29.0.8 (Belege im Theme-Code zeilengleich, Laufzeit- und Darstellungstest); funktional unverändert |

@@ -1,9 +1,9 @@
 <?php
 /**
  * Generator: erzeugt aus Komponenten-Spezifikation und Seitenfeldern
- * das BeBuilder-Array (mfn-page-items) für BeTheme 29.0.7.
+ * das BeBuilder-Array (mfn-page-items) für BeTheme 29.0.8.
  *
- * Datenmodell belegt am BeTheme-Quellcode 29.0.7:
+ * Datenmodell belegt am BeTheme-Quellcode 29.0.7, geprüft für 29.0.8:
  * Sektion { uid, attr, wraps, mfn_global_section_id },
  * Wrap { uid, size, tablet_size, mobile_size, attr, items },
  * Element { type, uid, size, tablet_size, mobile_size, used_fonts, attr }

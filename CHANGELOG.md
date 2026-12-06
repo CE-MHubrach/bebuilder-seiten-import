@@ -2,6 +2,9 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.5.1 – 06.12.2026
+- Getestete BeTheme-Version 29.0.8 (`BSI_BETHEME_GETESTET`): Die belegten Stellen (Speicherweg `builder-storage`/`mfn-page-items`/`mfn-page-items-seo`/`mfn-page-object`/`Mfn_Helper::preparePostUpdate`, Seitenoptionen, Option `betheme` mit `error404-*`, Datenmodell) stehen in 29.0.8 unverändert an denselben Zeilen. Import, Medien und Darstellung in einer Testinstanz mit 29.0.8 geprüft. Mit 29.0.8 entfällt die Bestätigung „Abweichende BeTheme-Version“; ältere Versionen brauchen sie. Funktional unverändert.
+
 ## 1.5.0 – 06.12.2026
 - Neu: Projektschlüssel `medien` (optional): Kennung → `datei` (relativ zum Child-Theme, webp/avif/jpg/jpeg/png), `alt`, `titel`. Bildfelder dürfen `medien:<kennung>` enthalten. Medien erscheinen unter „Geteilte Inhalte“ (Typ „Medium“) und werden mit „Anlegen“ bzw. „Alles importieren“ in die Mediathek übernommen (`media_handle_sideload`, Alt-Text, Meta `<praefix>_medien_id` und `_medien_hash`). Geänderte Datei oder geänderter Alt-Text: neue Mediendatei, die alte bleibt erhalten.
 - Generator: `medien:<kennung>` wird beim Import in den Pfad `/wp-content/uploads/…` der übernommenen Datei aufgelöst (`bsi_gen_medien_rueckruf`); ohne übernommene Datei Platzhalter mit Hinweis. Unbekannte Kennung ist ein Fehler. Bildwerte aus Wiederholgruppen werden jetzt ebenfalls auf lokale Mediendateien geprüft.
