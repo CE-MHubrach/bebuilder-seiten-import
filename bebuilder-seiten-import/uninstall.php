@@ -12,6 +12,7 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 delete_option( 'bsi_protokoll' );
 delete_option( 'bsi_import.lock' );
+delete_option( 'bsi_einstellungen_vorher' );
 foreach ( get_users( array( 'fields' => 'ID' ) ) as $bsi_nutzer ) {
 	delete_transient( 'bsi_bericht_' . $bsi_nutzer );
 }

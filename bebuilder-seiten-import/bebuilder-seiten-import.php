@@ -3,7 +3,7 @@
  * Plugin Name:       BeBuilder Seiten-Import
  * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
  * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert das Child-Theme über den Filter bsi_projekt.
- * Version:           1.3.4
+ * Version:           1.4.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Website-Produktionssystem
@@ -21,7 +21,8 @@
  *
  * Aufbau: inc/generator.php (Spec + Seitenfelder → BeBuilder-Array, ohne
  * Datenbank), inc/import.php (Schreiben wie BeTheme, Stapel, Status,
- * Zurücksetzen, Protokoll), inc/admin.php (Werkzeuge → Seiten-Import).
+ * Zurücksetzen, Protokoll), inc/einstellungen.php (Grundeinstellungen),
+ * inc/admin.php (Werkzeuge → Seiten-Import).
  *
  * Projektkonfiguration (Filter bsi_projekt, Array):
  *   name             Anzeigename des Projekts.
@@ -34,13 +35,14 @@
  *   layout           optional: header/footer je { shortcode, titel }, klassen.
  *   startseite       page_id der Startseite (optional).
  *   seite_404        page_id der 404-Seite (optional).
+ *   einstellungen    optional: wordpress (Option → Wert, feste Liste), betheme (Schlüssel → Wert).
  *
  * @package bebuilder-seiten-import
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BSI_VERSION', '1.3.4' );
+define( 'BSI_VERSION', '1.4.0' );
 /** Hauptdatei (für plugin_basename). */
 define( 'BSI_DATEI', __FILE__ );
 /** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */
@@ -121,5 +123,6 @@ function bsi_versionskennung() {
 if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() ) ) {
 	require_once __DIR__ . '/inc/generator.php';
 	require_once __DIR__ . '/inc/import.php';
+	require_once __DIR__ . '/inc/einstellungen.php';
 	require_once __DIR__ . '/inc/admin.php';
 }

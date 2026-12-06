@@ -2,6 +2,9 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.4.0 – 06.12.2026
+- Neu: Projektschlüssel `einstellungen` (optional) mit `wordpress` (Option → Wert, nur aus einer festen Liste: Allgemein, Diskussion, Lesen, Medien, Permalinks) und `betheme` (Schlüssel der Option `betheme` → Text, Zahl oder Liste von Texten). Abschnitt „Einstellungen“ unter Werkzeuge → Seiten-Import: Trockenlauf mit Ist/Soll und Zustand, Knopf „Einstellungen übernehmen“ (Rückfrage, Backup-Bestätigung wie beim ersten Import, Sperre, Protokoll), „Einstellungen zurücksetzen“ (Stand davor, Option `bsi_einstellungen_vorher`, wechselseitig). Permalink-Änderung leert die Rewrite-Regeln. Unbekannte BeTheme-Schlüssel werden als „neuer Schlüssel“ angezeigt, unzulässige Optionen und Werte abgelehnt. Deinstallation entfernt `bsi_einstellungen_vorher`. Datenformat 1, kompatibel.
+
 ## 1.3.4 – 06.12.2026
 - Generator: Ein Bildelement mit `optional: true` und leerem Feldwert erzeugt kein Element mehr (bisher Platzhalter „[Bild folgt]“). Pflichtbilder ohne Wert und Bildfelder mit `[Platzhalter]` unverändert. Datenformat 1.
 
