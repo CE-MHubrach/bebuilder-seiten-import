@@ -360,6 +360,23 @@ function bsi_import_honeypot_verfuegbar() {
 }
 
 /**
+ * Fehlermeldung, wenn das Formular den Platzhalter {{honeypot}} enthält, aber kein
+ * Plugin den CF7-Tag „honeypot“ registriert. Ohne Platzhalter oder mit Tag: ''.
+ * Das Formular würde sonst ohne den vorgesehenen Spamschutz angelegt.
+ *
+ * @param string $kennung Formular-Kennung.
+ * @param array  $daten   Importdaten.
+ * @return string
+ */
+function bsi_import_honeypot_fehler( $kennung, $daten ) {
+	$form = isset( $daten['formulare'][ $kennung ]['form'] ) ? (string) $daten['formulare'][ $kennung ]['form'] : '';
+	if ( false === strpos( $form, '{{honeypot}}' ) || bsi_import_honeypot_verfuegbar() ) {
+		return '';
+	}
+	return "Formular {$kennung}: Platzhalter {{honeypot}} vorhanden, aber kein Plugin mit dem Contact-Form-7-Tag „honeypot“ aktiv (z. B. CF7 Apps). Plugin aktivieren und erneut prüfen.";
+}
+
+/**
  * Legt ein Contact-Form-7-Formular aus formulare/<id>.json an oder aktualisiert es
  * und liefert den Shortcode. Weg wie CF7 selbst: wpcf7_save_contact_form(),
  * WPCF7_ContactForm::shortcode() (contact-form-7 6.2.6, includes/contact-form-functions.php 297 ff.,
@@ -380,8 +397,13 @@ function bsi_import_formular( $kennung, $daten, $optionen, &$erg ) {
 		$erg['meldungen'][] = "Formular {$kennung}: keine Daten in formulare/.";
 		return '';
 	}
+	$honig_fehler = bsi_import_honeypot_fehler( $kennung, $daten );
+	if ( '' !== $honig_fehler ) {
+		$erg['meldungen'][] = $honig_fehler;
+		return '';
+	}
 	$f       = bsi_import_formulardaten( $kennung, $daten );
-	$honig   = bsi_import_honeypot_verfuegbar();
+	$honig   = false !== strpos( (string) $daten['formulare'][ $kennung ]['form'], '{{honeypot}}' );
 	$hash    = bsi_import_hash_formular( $kennung, $daten );
 	$post_id = bsi_import_finde( 'wpcf7_contact_form', bsi_meta( 'formular_id' ), $kennung );
 	if ( $post_id ) {
@@ -415,7 +437,7 @@ function bsi_import_formular( $kennung, $daten, $optionen, &$erg ) {
 	update_post_meta( $formular->id(), bsi_meta( 'import_hash' ), $hash );
 	update_post_meta( $formular->id(), bsi_meta( 'import_form_hash' ), md5( (string) get_post_meta( $formular->id(), '_form', true ) ) );
 	update_post_meta( $formular->id(), bsi_meta( 'import_formular_hash' ), bsi_import_formular_stand( $formular->id() ) );
-	$erg['hinweise'][] = "Formular {$kennung} geschrieben (Contact Form 7 #{$formular->id()}); Zustellung im Formular testen; Honeypot " . ( $honig ? 'eingefügt' : 'nicht verfügbar (kein Plugin mit Tag „honeypot“ aktiv)' ) . '.';
+	$erg['hinweise'][] = "Formular {$kennung} geschrieben (Contact Form 7 #{$formular->id()}); Zustellung im Formular testen; Honeypot " . ( $honig ? 'eingefügt' : 'nicht vorgesehen (kein Platzhalter {{honeypot}})' ) . '.';
 	return $formular->shortcode();
 }
 
@@ -479,7 +501,8 @@ function bsi_import_hash_global( $tid, $daten ) {
 }
 
 /**
- * Formulardaten mit eingesetztem Honeypot (nur wenn ein Plugin den Tag registriert).
+ * Formulardaten mit eingesetztem Honeypot. Ohne registrierten Tag entfernt die Funktion den
+ * Platzhalter; der Import bricht in diesem Fall vorher ab (bsi_import_honeypot_fehler).
  *
  * @param string $kennung Formular-Kennung.
  * @param array  $daten   Importdaten.
@@ -894,6 +917,11 @@ function bsi_import_vorpruefung( $seite, $daten ) {
 			}
 			if ( empty( $daten['formulare'][ $kennung ] ) ) {
 				$fehlt[] = "Formular {$kennung}: keine Daten in formulare/.";
+				return '';
+			}
+			$honig_fehler = bsi_import_honeypot_fehler( $kennung, $daten );
+			if ( '' !== $honig_fehler ) {
+				$fehlt[] = $honig_fehler;
 				return '';
 			}
 			return '[contact-form-7 id="0"]';
