@@ -62,7 +62,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 ```
 
 - **Spezifikation:** `id`, `spec_version`, `template_name`, `global_section`, `section` (u. a. `classes`, `container`), `wraps` (Breiten je Gerät, `classes`, `items`), optional `repeat`, `fields` (Typ, Pflicht, Längen, `shortcode_sicher`, `eintrag_felder` mit Typen `text`, `list`, `link`, `link_intern`). Schema: `specs/schema/komponente.schema.json`.
-- **Elementtypen (`items[].type`):** `heading` (mit `kicker`), `text` (Richtext-Absätze), `list` (Format `titel_text`), `link`, `linkliste`, `faq` (details/summary), `formular` (CF7-Shortcode), `button` (Breite „Inline“), `shortcode`, `image` (Platzhalter oder lokales Bild aus `/wp-content/uploads/`).
+- **Elementtypen (`items[].type`):** `heading` (mit `kicker`), `text` (Richtext-Absätze), `list` (Format `titel_text`), `link`, `linkliste`, `faq` (details/summary), `formular` (CF7-Shortcode), `button` (Breite „Inline“), `shortcode`, `image` (Platzhalter oder lokales Bild aus `/wp-content/uploads/`; mit `optional: true` und leerem Wert kein Element).
 - **Seiten-JSON:** `page_id`, `slug` (`""` = Startseite, Unterseiten mit `/`), `title`, `seo` (`title`, `description`, `keyword`, `index`), `sections[]` mit `template`, `spec_version` und `fields` oder `global: true`.
 - **Formular:** CF7-Markup; Platzhalter `{{honeypot}}` wird nur ersetzt, wenn ein Plugin den Tag `honeypot` registriert.
 - **Platzhalter in Texten:** `[…]` werden als Text ausgegeben; `{ } [ ]` werden als Entitäten geschrieben (BeTheme `be_dynamic_data`, `do_shortcode`). Felder mit `shortcode_sicher` dürfen keine `[ ] " { }` enthalten.
@@ -97,3 +97,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.3.1 | 1 | ab 1.9.0 | Oberfläche: Hauptknopf „Alles importieren und übernehmen …“ oben (alle Seiten, geteilte Inhalte, Überschreiben; Trockenlauf zuerst) |
 | 1.3.2 | 1 | ab 1.10.0 | eigenes Repository mit CI und Releases (Quelle für alle Projekte), Plugin URI; Code funktional unverändert gegenüber 1.3.1 |
 | 1.3.3 | 1 | ab 1.10.0 | Kommentare und Meldungen ohne Verweise auf interne Projektdokumente; funktional unverändert |
+| 1.3.4 | 1 | ab 1.10.0 | optionales Bild ohne Wert erzeugt kein Element statt Platzhalter „[Bild folgt]“ |

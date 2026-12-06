@@ -2,6 +2,9 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.3.4 – 06.12.2026
+- Generator: Ein Bildelement mit `optional: true` und leerem Feldwert erzeugt kein Element mehr (bisher Platzhalter „[Bild folgt]“). Pflichtbilder ohne Wert und Bildfelder mit `[Platzhalter]` unverändert. Datenformat 1.
+
 ## 1.3.3 – 06.12.2026
 - Kommentare und zwei Hinweistexte der Oberfläche ohne Verweise auf interne Projektdokumente (Entscheidungs-, Aufgaben- und Befundnummern). Funktional unverändert, Datenformat 1.
 
