@@ -19,7 +19,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 ## Installation
 
 1. ZIP `bebuilder-seiten-import_<version>.zip` aus den [Releases dieses Repositorys](https://github.com/CE-MHubrach/bebuilder-seiten-import/releases), SHA-256 gegen `SHA256SUMS.txt` prüfen.
-2. Plugins → Installieren → Plugin hochladen, aktivieren (oder vorhandene Version ersetzen). Voraussetzungen: WordPress ab 6.5 (Laufzeittest mit 7.1.5), PHP ab 8.1, BeTheme (getestet 29.0.8), Child-Theme mit Filter `bsi_projekt`, für Formulare Contact Form 7 (Laufzeittest mit 6.2.6), optional CF7 Apps (Honeypot).
+2. Plugins → Installieren → Plugin hochladen, aktivieren (oder vorhandene Version ersetzen). Voraussetzungen: WordPress ab 6.5 (Laufzeittest mit 7.1.5), PHP ab 8.1, BeTheme (getestet 29.0.8), Child-Theme mit Filter `bsi_projekt`, für Formulare Contact Form 7 (Laufzeittest mit 6.2.6); enthält ein Formular den Platzhalter `{{honeypot}}`, zusätzlich ein Plugin mit dem CF7-Tag `honeypot` (z. B. CF7 Apps).
 3. Werkzeuge → Seiten-Import (Link auch in der Plugin-Liste). Vor dem ersten Import Backup.
 
 **Updates:** nur über das Release-ZIP. `Update URI: false` verhindert, dass WordPress ein gleichnamiges Plugin aus wordpress.org als Update anbietet.
@@ -67,7 +67,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 - **Elementtypen (`items[].type`):** `heading` (mit `kicker`), `text` (Richtext-Absätze), `list` (Format `titel_text`), `link`, `linkliste`, `faq` (details/summary), `formular` (CF7-Shortcode), `button` (Breite „Inline“), `shortcode`, `image` (Platzhalter oder lokales Bild aus `/wp-content/uploads/`; mit `optional: true` und leerem Wert kein Element).
 - **Seiten-JSON:** `page_id`, `slug` (`""` = Startseite, Unterseiten mit `/`), `title`, `seo` (`title`, `description`, `keyword`, `index`), `sections[]` mit `template`, `spec_version` und `fields` oder `global: true`.
 - **Bildwerte:** lokale Datei `/wp-content/uploads/…`, `medien:<kennung>` (ab 1.5.0) oder `[Platzhalter]`.
-- **Formular:** CF7-Markup; Platzhalter `{{honeypot}}` wird nur ersetzt, wenn ein Plugin den Tag `honeypot` registriert.
+- **Formular:** CF7-Markup; Platzhalter `{{honeypot}}` wird durch `[honeypot <honeypot_name>]` ersetzt. Ab 1.5.2 ist ein fehlender Tag `honeypot` ein Fehler in Vorprüfung und Import (vorher: Formular ohne Honeypot, nur Hinweis).
 - **Platzhalter in Texten:** `[…]` werden als Text ausgegeben; `{ } [ ]` werden als Entitäten geschrieben (BeTheme `be_dynamic_data`, `do_shortcode`). Felder mit `shortcode_sicher` dürfen keine `[ ] " { }` enthalten.
 
 ### Was das Plugin schreibt
@@ -82,7 +82,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 ### Regeln
 
 - Nur Administratoren (`manage_options`), Nonce; Backup-Bestätigung vor dem ersten Import.
-- Nur Entwürfe werden geändert; veröffentlichte Seiten sind gesperrt, auch mit „Überschreiben“.
+- Nur Entwürfe werden geändert; veröffentlichte Seiten sind gesperrt, auch mit „Überschreiben“. Ausnahme: Mit `seitenstatus` `publish` aktualisiert der Import vom Import angelegte veröffentlichte Seiten, solange sie im BeBuilder unverändert sind (siehe Tabelle oben).
 - Erst prüfen, dann schreiben (Trockenlauf je Seite, Generatorfehler, Elternseite, BeBuilder-Änderung, Contact Form 7 aktiv, Formular- und Global-Section-Daten vorhanden).
 - Geteilte Inhalte (wirken auf alle Seiten) nur mit ausdrücklicher Option oder eigenem Knopf (mit Rückfrage). Von Hand geänderte geteilte Inhalte (BeBuilder bzw. Contact Form 7) ersetzt der Stapelimport nur mit „Überschreiben“; der Sammelknopf ersetzt sie nie, nur der Einzelknopf „Überschreiben“. Für Formulare gibt es kein Zurücksetzen.
 - Schreibende Aktionen laufen nie parallel (Sperre; ein Doppelklick wartet auf den ersten Lauf).
@@ -105,3 +105,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.4.0 | 1 | ab 1.10.0 | Projektschlüssel `einstellungen`: WordPress- und BeTheme-Grundeinstellungen mit Trockenlauf, Übernehmen und Zurücksetzen |
 | 1.5.0 | 1 | ab 1.10.0 | Projektschlüssel `medien`: Bilder aus dem Child-Theme in die Mediathek, Bildwerte `medien:<kennung>` |
 | 1.5.1 | 1 | ab 1.10.0 | getestete BeTheme-Version 29.0.8 (Belege im Theme-Code zeilengleich, Laufzeit- und Darstellungstest); funktional unverändert |
+| 1.5.2 | 1 | ab 1.10.0 | fehlender Honeypot-Tag bei Platzhalter `{{honeypot}}` ist ein Fehler (Vorprüfung und Import); README zum Seitenstatus korrigiert |

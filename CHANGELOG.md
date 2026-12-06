@@ -2,6 +2,10 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.5.2 – 06.12.2026
+- Honeypot: Enthält ein Formular den Platzhalter `{{honeypot}}` und registriert kein Plugin den Contact-Form-7-Tag `honeypot`, meldet die Vorprüfung einen Fehler und der Import legt das Formular nicht an (bisher: Formular ohne Honeypot, nur Hinweis). Neue Funktion `bsi_import_honeypot_fehler()`; Formulare ohne Platzhalter unverändert.
+- README: Abschnitt Sicherheit nennt die Ausnahme für `seitenstatus` `publish` (bisher Widerspruch zur Schlüsseltabelle); Voraussetzungen und Schnittstelle zum Honeypot präzisiert. Datenformat 1, kompatibel.
+
 ## 1.5.1 – 06.12.2026
 - Getestete BeTheme-Version 29.0.8 (`BSI_BETHEME_GETESTET`): Die belegten Stellen (Speicherweg `builder-storage`/`mfn-page-items`/`mfn-page-items-seo`/`mfn-page-object`/`Mfn_Helper::preparePostUpdate`, Seitenoptionen, Option `betheme` mit `error404-*`, Datenmodell) stehen in 29.0.8 unverändert an denselben Zeilen. Import, Medien und Darstellung in einer Testinstanz mit 29.0.8 geprüft. Mit 29.0.8 entfällt die Bestätigung „Abweichende BeTheme-Version“; ältere Versionen brauchen sie. Funktional unverändert.
 
