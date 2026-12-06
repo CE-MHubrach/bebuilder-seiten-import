@@ -275,6 +275,18 @@ function bsi_admin_verarbeiten() {
 		$fehler          = bsi_import_startseite_setzen( sanitize_key( $teile[1] ) );
 		$bericht['ok']   = '' === $fehler;
 		$bericht['text'] = '' === $fehler ? __( 'Als Startseite festgelegt (Einstellungen → Lesen). Sichtbar erst, wenn die Seite veröffentlicht ist.', 'bebuilder-seiten-import' ) : $fehler;
+	} elseif ( 'einstellungen' === $teile[0] ) {
+		if ( ! $backup ) {
+			$bericht['text'] = __( 'Erster Import: Bitte bestätigen, dass vorher ein Backup erstellt wurde.', 'bebuilder-seiten-import' );
+		} else {
+			$erg             = bsi_einst_uebernehmen();
+			$bericht['ok']   = $erg['ok'];
+			$bericht['text'] = $erg['text'];
+		}
+	} elseif ( 'einstellungen_zurueck' === $teile[0] ) {
+		$fehler          = bsi_einst_zuruecksetzen();
+		$bericht['ok']   = '' === $fehler;
+		$bericht['text'] = '' === $fehler ? __( 'Einstellungen auf den Stand vor dem letzten Übernehmen zurückgesetzt (erneut klicken stellt den neueren Stand wieder her).', 'bebuilder-seiten-import' ) : $fehler;
 	} elseif ( 'seite404' === $teile[0] && isset( $teile[1] ) ) {
 		$fehler          = bsi_import_404_setzen( sanitize_key( $teile[1] ) );
 		$bericht['ok']   = '' === $fehler;
@@ -390,6 +402,8 @@ function bsi_admin_seite() {
 	wp_nonce_field( 'bsi_import' );
 	echo '<input type="hidden" name="action" value="bsi_import">';
 
+	bsi_admin_einstellungen();
+
 	// Geteilte Inhalte.
 	$geteilte = bsi_import_geteilte_status();
 	echo '<h2>' . esc_html__( 'Geteilte Inhalte', 'bebuilder-seiten-import' ) . '</h2>';
@@ -476,6 +490,43 @@ function bsi_admin_seite() {
 			echo '<tr><td>' . esc_html( $p['zeit'] ) . '</td><td>' . esc_html( $p['nutzer'] ) . '</td><td>' . esc_html( $p['aktion'] ) . '</td><td>' . (int) $p['ok'] . '/' . (int) $p['gesamt'] . '</td><td>' . esc_html( $p['version'] ) . '</td><td>' . esc_html( $p['betheme'] ) . '</td></tr>';
 		}
 		echo '</tbody></table></div></details>';
+	}
+	echo '</div>';
+}
+
+/**
+ * Abschnitt „Einstellungen“: Trockenlauf (Ist/Soll) und Knöpfe; nur, wenn das Projekt
+ * den Schlüssel „einstellungen“ setzt. Steht innerhalb des Formulars der Seite.
+ */
+function bsi_admin_einstellungen() {
+	$plan = bsi_einst_plan();
+	if ( ! $plan ) {
+		return;
+	}
+	$texte   = array(
+		'gleich'    => array( __( 'gesetzt', 'bebuilder-seiten-import' ), 'success' ),
+		'aendern'   => array( __( 'wird geändert', 'bebuilder-seiten-import' ), 'info' ),
+		'neu'       => array( __( 'neuer Schlüssel', 'bebuilder-seiten-import' ), 'warning' ),
+		'abgelehnt' => array( __( 'abgelehnt', 'bebuilder-seiten-import' ), 'error' ),
+	);
+	$offen   = 0;
+	$bereich = array(
+		'wordpress' => 'WordPress',
+		'betheme'   => 'BeTheme',
+	);
+	echo '<h2>' . esc_html__( 'Einstellungen', 'bebuilder-seiten-import' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Grundeinstellungen aus der Projektkonfiguration. Die Tabelle ist der Trockenlauf; geschrieben wird erst mit „Einstellungen übernehmen“. Der Stand davor wird gesichert.', 'bebuilder-seiten-import' ) . '</p>';
+	bsi_admin_tabelle_auf( __( 'Einstellungen', 'bebuilder-seiten-import' ) );
+	echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Bereich', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Schlüssel', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Ist', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Soll', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Zustand', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
+	foreach ( $plan as $z ) {
+		$offen += in_array( $z['zustand'], array( 'aendern', 'neu' ), true ) ? 1 : 0;
+		$t      = $texte[ $z['zustand'] ];
+		echo '<tr><td>' . esc_html( $bereich[ $z['bereich'] ] ) . '</td><td><code>' . esc_html( $z['schluessel'] ) . '</code></td><td>' . esc_html( bsi_einst_anzeige( $z['ist'] ) ) . '</td><td>' . esc_html( bsi_einst_anzeige( $z['soll'] ) ) . '</td><td><span class="bsi-marke bsi-marke--' . esc_attr( $t[1] ) . '">' . esc_html( $t[0] ) . '</span>' . ( '' !== $z['grund'] ? ' <span class="description">' . esc_html( $z['grund'] ) . '</span>' : '' ) . '</td></tr>';
+	}
+	echo '</tbody></table></div><div class="bsi-knopfreihe">';
+	echo '<button class="button" name="bsi_aktion" value="einstellungen"' . disabled( 0, $offen, false ) . bsi_admin_rueckfrage( __( 'Die markierten Einstellungen werden sofort für die ganze Website geändert. Fortfahren?', 'bebuilder-seiten-import' ) ) . '>' . esc_html( sprintf( /* translators: %d: Anzahl */ __( 'Einstellungen übernehmen (%d)', 'bebuilder-seiten-import' ), $offen ) ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+	if ( is_array( get_option( 'bsi_einstellungen_vorher' ) ) ) {
+		echo '<button class="button-link" name="bsi_aktion" value="einstellungen_zurueck"' . bsi_admin_rueckfrage( __( 'Einstellungen auf den Stand vor dem letzten Übernehmen zurücksetzen?', 'bebuilder-seiten-import' ) ) . '>' . esc_html__( 'Einstellungen zurücksetzen', 'bebuilder-seiten-import' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
 	}
 	echo '</div>';
 }

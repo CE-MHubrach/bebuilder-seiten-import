@@ -26,7 +26,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 
 **Rollback:** ZIP der Vorversion aus den Releases hochladen und „Vorhandene Version ersetzen“. Inhalte bleiben unberührt; Formulare, die mit 1.2.0 importiert wurden, prüft 1.1.0 wieder nur am Formular-Markup.
 
-**Deinstallation:** löscht nur Protokoll, Sperre und Berichte des Plugins. Importierte Seiten, Templates, Formulare und ihre Meta-Schlüssel bleiben (gehören zur Website; bei Neuinstallation wieder erkannt).
+**Deinstallation:** löscht nur Protokoll, Sperre, Berichte und die Sicherung der Einstellungen des Plugins (übernommene Einstellungen bleiben gesetzt). Importierte Seiten, Templates, Formulare und ihre Meta-Schlüssel bleiben (gehören zur Website; bei Neuinstallation wieder erkannt).
 
 **Datenschutz:** Das Plugin erzeugt keine Ausgabe im Frontend, lädt dort keinen Code und stellt keine externen Anfragen. Das Protokoll (Option `bsi_protokoll`, 20 Einträge, nur für Administratoren sichtbar) speichert den Benutzernamen des auslösenden Administrators zur Nachvollziehbarkeit.
 
@@ -46,6 +46,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | `honeypot_name` | nein | Feldname für `[honeypot …]` (Standard `website-url`) |
 | `startseite` | nein | page_id der Startseite (Knopf „Als Startseite festlegen“) |
 | `seite_404` | nein | page_id der 404-Seite (Knopf „Als 404-Seite in BeTheme setzen“) |
+| `einstellungen` | nein | Grundeinstellungen: `wordpress` (Option → Wert; erlaubt nur `blogname`, `blogdescription`, `timezone_string`, `date_format`, `time_format`, `start_of_week`, `permalink_structure`, `default_comment_status`, `default_ping_status`, `default_pingback_flag`, `comment_registration`, `comment_moderation`, `comments_notify`, `moderation_notify`, `close_comments_for_old_posts`, `close_comments_days_old`, `show_comments_cookies_opt_in`, `show_avatars`, `avatar_default`, `users_can_register`, `blog_public`, `rss_use_excerpt`, `uploads_use_yearmonth_folders`; Werte Text oder Zahl) und `betheme` (Schlüssel der Option `betheme` → Text, Zahl oder Liste von Texten, z. B. `google-font-mode`). Übernehmen erst nach Trockenlauf und Rückfrage; Zurücksetzen auf den Stand davor. Die BeTheme-Option wird direkt geschrieben, ohne Validierungs-Hooks der Theme Options. |
 | `seitenstatus` | nein | `publish` oder `draft` (Standard). Mit `publish` legt der Import Seiten veröffentlicht an und aktualisiert vom Import angelegte veröffentlichte Seiten, solange sie im BeBuilder unverändert sind; das Projekt setzt den Wert nur, solange die Website für Besucher gesperrt ist (Wartungsmodus). Startseite und 404-Seite legt der Import ab 1.3.0 automatisch fest. |
 
 ### Importdaten
@@ -73,7 +74,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 - Global Sections und Header/Footer: Post-Typ `template` (veröffentlicht), `mfn_template_type` `section`/`header`/`footer`.
 - Formulare: Contact Form 7 über `wpcf7_save_contact_form()`.
 - Meta (Präfix aus `meta_praefix`): `_page_id`, `_global_id`, `_layout_id`, `_formular_id`, `_import`, `_import_hash`, `_import_items_hash`, `_import_form_hash`, `_import_formular_hash` (ab 1.2.0: Formular, Mail, Mail 2, Meldungen, Zusatzeinstellungen), `_import_vorher`.
-- Optionen: `bsi_protokoll` (letzte 20 Läufe, nicht automatisch geladen), `bsi_import.lock` (Sperre während eines Laufs, WordPress-eigene `WP_Upgrader`-Sperre, verfällt nach 10 Minuten); auf Knopfdruck `show_on_front`/`page_on_front` und in `betheme` die Schlüssel `error404-page`, `error404-header`, `error404-footer`.
+- Optionen: `bsi_protokoll` (letzte 20 Läufe, nicht automatisch geladen), `bsi_import.lock` (Sperre während eines Laufs, WordPress-eigene `WP_Upgrader`-Sperre, verfällt nach 10 Minuten); auf Knopfdruck `show_on_front`/`page_on_front` und in `betheme` die Schlüssel `error404-page`, `error404-header`, `error404-footer`; ab 1.4.0 auf Knopfdruck die unter `einstellungen` konfigurierten Optionen und `bsi_einstellungen_vorher` (Sicherung für Zurücksetzen, nicht automatisch geladen).
 
 ### Regeln
 
@@ -98,3 +99,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.3.2 | 1 | ab 1.10.0 | eigenes Repository mit CI und Releases (Quelle für alle Projekte), Plugin URI; Code funktional unverändert gegenüber 1.3.1 |
 | 1.3.3 | 1 | ab 1.10.0 | Kommentare und Meldungen ohne Verweise auf interne Projektdokumente; funktional unverändert |
 | 1.3.4 | 1 | ab 1.10.0 | optionales Bild ohne Wert erzeugt kein Element statt Platzhalter „[Bild folgt]“ |
+| 1.4.0 | 1 | ab 1.10.0 | Projektschlüssel `einstellungen`: WordPress- und BeTheme-Grundeinstellungen mit Trockenlauf, Übernehmen und Zurücksetzen |
