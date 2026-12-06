@@ -35,7 +35,8 @@
  *   layout           optional: header/footer je { shortcode, titel }, klassen.
  *   startseite       page_id der Startseite (optional).
  *   seite_404        page_id der 404-Seite (optional).
- *   einstellungen    optional: wordpress (Option → Wert, feste Liste), betheme (Schlüssel → Wert).
+ *   einstellungen    optional: WordPress-Optionen (Schlüssel „wordpress“, feste Liste)
+ *                    und BeTheme-Optionen (Schlüssel „betheme“), je Schlüssel → Wert.
  *
  * @package bebuilder-seiten-import
  */

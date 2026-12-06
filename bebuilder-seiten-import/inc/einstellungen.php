@@ -168,7 +168,7 @@ function bsi_einst_uebernehmen() {
 		if ( ! in_array( $z['zustand'], array( 'aendern', 'neu' ), true ) ) {
 			continue;
 		}
-		if ( 'wordpress' === $z['bereich'] ) {
+		if ( 'betheme' !== $z['bereich'] ) {
 			$vorher['wordpress'][ $z['schluessel'] ] = $z['ist'];
 			update_option( $z['schluessel'], $z['soll'] );
 			$permalink = $permalink || 'permalink_structure' === $z['schluessel'];
