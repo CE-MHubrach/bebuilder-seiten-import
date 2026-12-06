@@ -20,7 +20,7 @@
  * geändert, bricht der Import ab, außer „Überschreiben“ ist gesetzt
  * (der vorherige Stand bleibt in <meta_praefix>_import_vorher).
  *
- * Speicherweg nach BeTheme 29.0.7: builder-storage lesen und gleich
+ * Speicherweg nach BeTheme 29.0.8 (Belege zeilengleich mit 29.0.7): builder-storage lesen und gleich
  * kodieren, mfn-page-items, mfn-builder-preview (Vorschau) und mfn-page-items-seo
  * schreiben, mfn-page-object löschen, Mfn_Helper::preparePostUpdate aufrufen
  * (functions/builder/class-mfn-builder-admin.php 3309–3367; visual-builder/visual-builder.php 395–416).
@@ -592,7 +592,7 @@ function bsi_import_layout( $art, $optionen, &$erg ) {
 
 /**
  * Setzt Seitenoptionen (BeTheme) und SEO-Felder (Rank Math) einer importierten Seite.
- * BeTheme 29.0.7: mfn_header_template, mfn_footer_template, mfn-post-hide-title,
+ * BeTheme 29.0.8: mfn_header_template, mfn_footer_template, mfn-post-hide-title,
  * mfn-post-remove-padding (class-mfn-post-type-page.php). Rank Math 1.0.283:
  * rank_math_title, rank_math_description, rank_math_focus_keyword, rank_math_robots
  * (includes/class-metadata.php, Präfix rank_math_; robots als Liste).
@@ -1295,7 +1295,7 @@ function bsi_import_startseite_setzen( $page_id ) {
 /**
  * Setzt die importierte Seite als 404-Seite in den BeTheme-Optionen
  * (Option „betheme“, Schlüssel error404-page; Header und Footer anzeigen:
- * error404-header/-footer = 1). Beleg BeTheme 29.0.7: muffin-options/options.php
+ * error404-header/-footer = 1). Beleg BeTheme 29.0.8: muffin-options/options.php
  * 38 und 77 (opt_name betheme, get_option), theme-options.php 5985–6020, 404.php 12.
  * Schreibt direkt, ohne die Validierungs-Hooks der Theme Options.
  *
