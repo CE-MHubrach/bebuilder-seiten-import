@@ -3,7 +3,7 @@
  * Plugin Name:       BeBuilder Seiten-Import
  * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
  * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert das Child-Theme über den Filter bsi_projekt.
- * Version:           1.4.0
+ * Version:           1.5.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Website-Produktionssystem
@@ -37,13 +37,15 @@
  *   seite_404        page_id der 404-Seite (optional).
  *   einstellungen    optional: Grundeinstellungen für WordPress (feste Liste) und
  *                    BeTheme, je Schlüssel → Wert (Aufbau: README.md, Schnittstelle).
+ *   medien           optional: Kennung → { datei (relativ zum Child-Theme), alt, titel };
+ *                    Bildfelder verweisen mit „medien:<kennung>“ darauf.
  *
  * @package bebuilder-seiten-import
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BSI_VERSION', '1.4.0' );
+define( 'BSI_VERSION', '1.5.0' );
 /** Hauptdatei (für plugin_basename). */
 define( 'BSI_DATEI', __FILE__ );
 /** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */
@@ -125,5 +127,6 @@ if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() 
 	require_once __DIR__ . '/inc/generator.php';
 	require_once __DIR__ . '/inc/import.php';
 	require_once __DIR__ . '/inc/einstellungen.php';
+	require_once __DIR__ . '/inc/medien.php';
 	require_once __DIR__ . '/inc/admin.php';
 }

@@ -55,6 +55,38 @@ function bsi_gen_formular_rueckruf( $setzen = null ) {
 }
 
 /**
+ * Rückruf, der eine Medien-Kennung (Projektschlüssel „medien“, Bildwert „medien:<id>“)
+ * in den Pfad /wp-content/uploads/… der übernommenen Mediendatei auflöst; setzt der Import.
+ * Ohne Rückruf oder ohne übernommene Datei erzeugt der Generator einen Platzhalter.
+ *
+ * @param callable|false|null $setzen Neuer Rückruf, false zum Entfernen, null zum Abfragen.
+ * @return callable|null
+ */
+function bsi_gen_medien_rueckruf( $setzen = null ) {
+	static $rueckruf = null;
+	if ( false === $setzen ) {
+		$rueckruf = null;
+	} elseif ( null !== $setzen ) {
+		$rueckruf = $setzen;
+	}
+	return $rueckruf;
+}
+
+/**
+ * Prüft, ob ein Bildwert auf ein konfiguriertes Medium verweist, und liefert die Kennung.
+ *
+ * @param string $wert Bildwert.
+ * @return string Kennung oder '' (kein Medienverweis); '!' bei unbekannter Kennung.
+ */
+function bsi_gen_medium( $wert ) {
+	if ( ! is_string( $wert ) || ! preg_match( '/^medien:([a-z0-9-]+)$/', $wert, $m ) ) {
+		return '';
+	}
+	$medien = bsi_projekt( 'medien', array() );
+	return is_array( $medien ) && isset( $medien[ $m[1] ] ) ? $m[1] : '!';
+}
+
+/**
  * Escaped Text für BeBuilder-Felder, die BeTheme ungefiltert ausgibt.
  *
  * @param string $text Text aus dem Seiten-JSON.
@@ -292,8 +324,10 @@ function bsi_gen_pruefe_felder( $spec, $felder ) {
 				if ( 'tel' === $def['type'] && ! preg_match( '/^tel:\+[1-9][0-9]{5,14}$/', $wert ) ) {
 					$b['fehler'][] = "{$ort}: Telefonlink nicht im Format tel:+49…";
 				}
-				if ( 'image' === $def['type'] && ! preg_match( $re_bild, $wert ) ) {
-					$b['fehler'][] = "{$ort}: nur lokale Mediendatei /wp-content/uploads/… oder [Platzhalter]";
+				if ( 'image' === $def['type'] && '!' === bsi_gen_medium( $wert ) ) {
+					$b['fehler'][] = "{$ort}: Medium nicht in der Projektkonfiguration (medien)";
+				} elseif ( 'image' === $def['type'] && '' === bsi_gen_medium( $wert ) && ! preg_match( $re_bild, $wert ) ) {
+					$b['fehler'][] = "{$ort}: nur lokale Mediendatei /wp-content/uploads/…, medien:<id> oder [Platzhalter]";
 				}
 		}
 	}
@@ -564,6 +598,25 @@ function bsi_gen_item( $spec, $item, $felder, $uid, &$bericht ) {
 			$alt = bsi_gen_ersetze( isset( $item['alt'] ) ? $item['alt'] : '', $felder );
 			if ( '' === $src && ! empty( $item['optional'] ) ) {
 				return null; // Optionales Bild ohne Wert: kein Element, kein Platzhalter.
+			}
+			$medium = bsi_gen_medium( $src );
+			if ( '!' === $medium ) {
+				$bericht['fehler'][] = "{$tid}: Bild {$src}: Medium nicht in der Projektkonfiguration (medien)";
+				return null;
+			}
+			if ( '' !== $medium ) {
+				$rueckruf = bsi_gen_medien_rueckruf();
+				$pfad     = $rueckruf ? (string) call_user_func( $rueckruf, $medium ) : '';
+				if ( '' === $pfad ) {
+					$bericht['hinweise'][] = "{$tid}: Medium {$medium} wird beim Import in die Mediathek übernommen (bis dahin Platzhalter)";
+					$src                   = '[Bild ' . $medium . ']';
+				} else {
+					$src = $pfad;
+				}
+			}
+			if ( '' !== $src && ! bsi_gen_ist_platzhalter( $src ) && ! preg_match( '~^/wp-content/uploads/[a-z0-9/_.-]+\.(webp|avif|jpg|jpeg|png|svg)$~', $src ) ) {
+				$bericht['fehler'][] = "{$tid}: Bild {$src}: nur lokale Mediendatei /wp-content/uploads/…, medien:<id> oder [Platzhalter]";
+				return null;
 			}
 			if ( '' === $src || bsi_gen_ist_platzhalter( $src ) ) {
 				$hinweis = '' === $src ? '[Bild folgt]' : $src;
