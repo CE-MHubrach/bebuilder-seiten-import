@@ -368,7 +368,23 @@ function bsi_gen_link( $link, $text, $tid, &$bericht ) {
 		$bericht['hinweise'][] = "{$tid}: „{$text}“ ohne gültigen Link, vorläufig #";
 		return '#';
 	}
-	return $link;
+	return bsi_gen_interner_link( $link );
+}
+
+/**
+ * Interne Pfade (/seite, /bereich/seite, optional mit #anker) erhalten die
+ * Schreibweise der Permalink-Einstellung (user_trailingslashit), damit der
+ * Link ohne Weiterleitung auf die kanonische Adresse zeigt. Anker, Startseite,
+ * Dateien, externe Adressen, mailto: und tel: bleiben unverändert.
+ *
+ * @param string $link Link aus den Seitendaten.
+ * @return string
+ */
+function bsi_gen_interner_link( $link ) {
+	if ( ! function_exists( 'user_trailingslashit' ) || ! preg_match( '~^(/[a-z0-9/-]*[a-z0-9-])(#[a-z0-9-]+)?$~', (string) $link, $m ) ) {
+		return $link;
+	}
+	return user_trailingslashit( $m[1], 'page' ) . ( isset( $m[2] ) ? $m[2] : '' );
 }
 
 /**
@@ -498,7 +514,7 @@ function bsi_gen_item( $spec, $item, $felder, $uid, &$bericht ) {
 			$label = '' === $text ? 'Auf dieser Seite:' : $text;
 			$html  = '';
 			foreach ( $eintraege as $e ) {
-				$ziel  = isset( $e['link'] ) && preg_match( '~^(#[a-z0-9-]+|/[a-z0-9/#-]*)$~', $e['link'] ) ? $e['link'] : '#';
+				$ziel  = isset( $e['link'] ) && preg_match( '~^(#[a-z0-9-]+|/[a-z0-9/#-]*)$~', $e['link'] ) ? bsi_gen_interner_link( $e['link'] ) : '#';
 				$html .= '<li><a href="' . esc_url( $ziel ) . '">' . bsi_gen_text( isset( $e['text'] ) ? $e['text'] : '' ) . '</a></li>';
 			}
 			return bsi_gen_element(

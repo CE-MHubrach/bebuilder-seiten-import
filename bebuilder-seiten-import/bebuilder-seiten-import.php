@@ -3,7 +3,7 @@
  * Plugin Name:       BeBuilder Seiten-Import
  * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
  * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert das Child-Theme über den Filter bsi_projekt.
- * Version:           1.5.2
+ * Version:           1.5.3
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Website-Produktionssystem
@@ -45,7 +45,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BSI_VERSION', '1.5.2' );
+define( 'BSI_VERSION', '1.5.3' );
 /** Hauptdatei (für plugin_basename). */
 define( 'BSI_DATEI', __FILE__ );
 /** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */

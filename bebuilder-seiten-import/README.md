@@ -106,3 +106,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.5.0 | 1 | ab 1.10.0 | Projektschlüssel `medien`: Bilder aus dem Child-Theme in die Mediathek, Bildwerte `medien:<kennung>` |
 | 1.5.1 | 1 | ab 1.10.0 | getestete BeTheme-Version 29.0.8 (Belege im Theme-Code zeilengleich, Laufzeit- und Darstellungstest); funktional unverändert |
 | 1.5.2 | 1 | ab 1.10.0 | fehlender Honeypot-Tag bei Platzhalter `{{honeypot}}` ist ein Fehler (Vorprüfung und Import); README zum Seitenstatus korrigiert |
+| 1.5.3 | 1 | ab 1.13.0 | interne Links folgen der Permalink-Einstellung (Schrägstrich am Ende), keine Weiterleitung je Link |
