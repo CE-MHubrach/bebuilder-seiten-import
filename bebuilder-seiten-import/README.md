@@ -1,6 +1,6 @@
 # BeBuilder Seiten-Import (WordPress-Plugin)
 
-Erzeugt BeBuilder-Seiten für BeTheme aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Werkzeuge → Seiten-Import: Übersicht, Trockenlauf, „Alles importieren“, „Nur Geänderte“, Auswahl, geteilte Inhalte (Global Sections, Formulare, Header/Footer), Zurücksetzen, Protokoll, Startseite und 404-Seite festlegen.
+Erzeugt BeBuilder-Seiten für BeTheme aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Werkzeuge → Seiten-Import: Übersicht, Trockenlauf, „Alles importieren“, „Nur Geänderte“, Auswahl, geteilte Inhalte (Global Sections, Formulare, Header/Footer), Zurücksetzen, Protokoll, Startseite und 404-Seite festlegen, Bestandsanalyse (nur lesend).
 
 ## Zusammenspiel mit dem Skill „website-produktionssystem“
 
@@ -28,7 +28,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 
 **Deinstallation:** löscht nur Protokoll, Sperre, Berichte und die Sicherung der Einstellungen des Plugins (übernommene Einstellungen bleiben gesetzt). Importierte Seiten, Templates, Formulare und ihre Meta-Schlüssel bleiben (gehören zur Website; bei Neuinstallation wieder erkannt).
 
-**Datenschutz:** Das Plugin erzeugt keine Ausgabe im Frontend, lädt dort keinen Code und stellt keine externen Anfragen. Das Protokoll (Option `bsi_protokoll`, 20 Einträge, nur für Administratoren sichtbar) speichert den Benutzernamen des auslösenden Administrators zur Nachvollziehbarkeit.
+**Datenschutz:** Das Plugin erzeugt keine Ausgabe im Frontend, lädt dort keinen Code und stellt keine externen Anfragen. Das Protokoll (Option `bsi_protokoll`, 20 Einträge, nur für Administratoren sichtbar) speichert den Benutzernamen des auslösenden Administrators zur Nachvollziehbarkeit. Die Bestandsanalyse (ab 1.6.0) liest nur; sie zeigt Seitentitel, Plugin- und Theme-Daten, keine Benutzer, Einsendungen oder Formularempfänger, und speichert nichts.
 
 ## Schnittstelle (Datenformat 1)
 
@@ -59,7 +59,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
   "specs":     { "<id>": <Komponenten-Spezifikation> },
   "seiten":    { "<page_id>": <Seiten-JSON> },
   "globale":   { "<template-id>": <Global Section>, "site": <Stammdaten für das Theme> },
-  "formulare": { "<id>": { "titel", "form", "mail", "messages" } }
+  "formulare": { "<id>": { "titel", "form", "mail", "messages", "zusatz" } }
 }
 ```
 
@@ -67,6 +67,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 - **Elementtypen (`items[].type`):** `heading` (mit `kicker`), `text` (Richtext-Absätze), `list` (Format `titel_text`), `link`, `linkliste`, `faq` (details/summary), `formular` (CF7-Shortcode), `button` (Breite „Inline“), `shortcode`, `image` (Platzhalter oder lokales Bild aus `/wp-content/uploads/`; mit `optional: true` und leerem Wert kein Element).
 - **Seiten-JSON:** `page_id`, `slug` (`""` = Startseite, Unterseiten mit `/`), `title`, `seo` (`title`, `description`, `keyword`, `index`), `sections[]` mit `template`, `spec_version` und `fields` oder `global: true`.
 - **Bildwerte:** lokale Datei `/wp-content/uploads/…`, `medien:<kennung>` (ab 1.5.0) oder `[Platzhalter]`.
+- **Formular:** `zusatz` optional (ab 1.6.0): Zusatzeinstellungen von Contact Form 7, erlaubt `acceptance_as_validation` und `do_not_store` mit `on`/`off`.
 - **Formular:** CF7-Markup; Platzhalter `{{honeypot}}` wird durch `[honeypot <honeypot_name>]` ersetzt. Ab 1.5.2 ist ein fehlender Tag `honeypot` ein Fehler in Vorprüfung und Import (vorher: Formular ohne Honeypot, nur Hinweis).
 - **Platzhalter in Texten:** `[…]` werden als Text ausgegeben; `{ } [ ]` werden als Entitäten geschrieben (BeTheme `be_dynamic_data`, `do_shortcode`). Felder mit `shortcode_sicher` dürfen keine `[ ] " { }` enthalten.
 
@@ -107,3 +108,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.5.1 | 1 | ab 1.10.0 | getestete BeTheme-Version 29.0.8 (Belege im Theme-Code zeilengleich, Laufzeit- und Darstellungstest); funktional unverändert |
 | 1.5.2 | 1 | ab 1.10.0 | fehlender Honeypot-Tag bei Platzhalter `{{honeypot}}` ist ein Fehler (Vorprüfung und Import); README zum Seitenstatus korrigiert |
 | 1.5.3 | 1 | ab 1.13.0 | interne Links folgen der Permalink-Einstellung (Schrägstrich am Ende), keine Weiterleitung je Link |
+| 1.6.0 | 1 | ab 1.13.0 | Bestandsanalyse (nur lesend, JSON-Download); Formular-Schlüssel `zusatz` für Zusatzeinstellungen von Contact Form 7 |
