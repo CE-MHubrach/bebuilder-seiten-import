@@ -386,6 +386,8 @@ function bsi_admin_seite() {
 	echo '<tr><th>' . esc_html__( 'Datenstand', 'bebuilder-seiten-import' ) . '</th><td>' . esc_html( $daten && isset( $daten['quellen_sha256'] ) ? substr( $daten['quellen_sha256'], 0, 12 ) : '–' ) . '</td></tr>';
 	echo '</tbody></table></div>';
 
+	bsi_bestand_abschnitt();
+
 	if ( ! $daten || ! $bereit ) {
 		$grund = bsi_daten_pruefen();
 		echo '<div class="notice notice-error"><p>' . esc_html__( 'Import nicht möglich:', 'bebuilder-seiten-import' ) . ' ' . esc_html( '' !== $grund ? $grund : __( 'BeTheme ist nicht aktiv.', 'bebuilder-seiten-import' ) ) . '</p></div></div>';

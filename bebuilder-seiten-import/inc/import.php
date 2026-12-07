@@ -426,7 +426,7 @@ function bsi_import_formular( $kennung, $daten, $optionen, &$erg ) {
 			'form'                => $f['form'],
 			'mail'                => array_merge( (array) WPCF7_ContactFormTemplate::get_default( 'mail' ), $f['mail'] ),
 			'messages'            => array_merge( (array) WPCF7_ContactFormTemplate::get_default( 'messages' ), isset( $f['messages'] ) ? $f['messages'] : array() ),
-			'additional_settings' => '',
+			'additional_settings' => bsi_import_formular_zusatz( $f ),
 		)
 	);
 	if ( ! $formular || ! $formular->id() ) {
@@ -437,8 +437,44 @@ function bsi_import_formular( $kennung, $daten, $optionen, &$erg ) {
 	update_post_meta( $formular->id(), bsi_meta( 'import_hash' ), $hash );
 	update_post_meta( $formular->id(), bsi_meta( 'import_form_hash' ), md5( (string) get_post_meta( $formular->id(), '_form', true ) ) );
 	update_post_meta( $formular->id(), bsi_meta( 'import_formular_hash' ), bsi_import_formular_stand( $formular->id() ) );
+	$verworfen = array_diff( array_keys( isset( $f['zusatz'] ) && is_array( $f['zusatz'] ) ? $f['zusatz'] : array() ), array_keys( bsi_import_formular_zusatz_erlaubt() ) );
+	if ( $verworfen ) {
+		$erg['hinweise'][] = "Formular {$kennung}: Zusatzeinstellungen nicht übernommen (nicht erlaubt): " . implode( ', ', $verworfen ) . '.';
+	}
 	$erg['hinweise'][] = "Formular {$kennung} geschrieben (Contact Form 7 #{$formular->id()}); Zustellung im Formular testen; Honeypot " . ( $honig ? 'eingefügt' : 'nicht vorgesehen (kein Platzhalter {{honeypot}})' ) . '.';
 	return $formular->shortcode();
+}
+
+/**
+ * Erlaubte Zusatzeinstellungen von Contact Form 7 (Schlüssel → erlaubte Werte).
+ * acceptance_as_validation: Senden-Knopf bleibt aktiv, fehlende Zustimmung wird als
+ * Fehler gemeldet; do_not_store: Einsendungen nicht speichern (z. B. Flamingo).
+ *
+ * @return array<string, string[]>
+ */
+function bsi_import_formular_zusatz_erlaubt() {
+	return array(
+		'acceptance_as_validation' => array( 'on', 'off' ),
+		'do_not_store'             => array( 'on', 'off' ),
+	);
+}
+
+/**
+ * Zusatzeinstellungen eines Formulars aus dem Schlüssel „zusatz“ (Objekt Schlüssel → Wert)
+ * als Text für Contact Form 7. Nur erlaubte Schlüssel und Werte; alles andere entfällt.
+ *
+ * @param array $f Formulardaten.
+ * @return string
+ */
+function bsi_import_formular_zusatz( $f ) {
+	$zeilen = array();
+	foreach ( isset( $f['zusatz'] ) && is_array( $f['zusatz'] ) ? $f['zusatz'] : array() as $schluessel => $wert ) {
+		$erlaubt = bsi_import_formular_zusatz_erlaubt();
+		if ( isset( $erlaubt[ $schluessel ] ) && in_array( (string) $wert, $erlaubt[ $schluessel ], true ) ) {
+			$zeilen[] = $schluessel . ': ' . $wert;
+		}
+	}
+	return implode( "\n", $zeilen );
 }
 
 /**

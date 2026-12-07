@@ -2,6 +2,11 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.6.0 – 07.12.2026
+- Neu: Bestandsanalyse (nur lesend) unter Werkzeuge → Seiten-Import, auch ohne registriertes Projekt: WordPress, PHP, Themes und Plugins mit Versionen, Grundeinstellungen, Seiten mit Pfad, Status, BeBuilder-Nutzung und Import-Kennung, Pfade mit mehreren Seiten (Entwurf neben veröffentlichter Seite), Menüs und Positionen, theme_mods, ausgewählte BeTheme-Optionen (`google-font-mode`, `background-body`, `color-text`, `error404-*`), Kennzahlen der Code-Optionen (`custom-css`, `custom-js`, `footer-copy`: Länge, Skript, JSON-LD, externe Hosts), externe Adressen in allen BeTheme-Optionen, Contact-Form-7-Formulare mit Feldtypen, BeTheme-Templates nach Typ, Bilder ohne Alt-Text. Download als JSON (`admin-post.php?action=bsi_bestand`, Nonce, `manage_options`). Schreibt nichts, keine externen Anfragen, keine Einsendungen oder Benutzerdaten.
+- Neu: Formulare dürfen den Schlüssel `zusatz` (Objekt) enthalten; erlaubt sind `acceptance_as_validation` und `do_not_store` mit `on`/`off`. Der Import schreibt sie als Zusatzeinstellungen von Contact Form 7 (bisher immer leer); nicht erlaubte Schlüssel entfallen mit Hinweis. Mit `acceptance_as_validation: on` bleibt der Senden-Knopf aktiv, eine fehlende Zustimmung meldet das Formular als Fehler.
+- Hinweis: Formulare mit `zusatz` zeigen einmal „Daten geändert“. Datenformat 1, kompatibel (optionaler Schlüssel).
+
 ## 1.5.3 – 07.12.2026
 - Generator: Interne Links (`/seite`, `/bereich/seite`, mit oder ohne `#anker`) aus Link-Elementen und Linklisten folgen der Permalink-Einstellung (`user_trailingslashit`). Bei Permalinks mit abschließendem Schrägstrich zeigt `/betrieb` jetzt direkt auf `/betrieb/` statt über eine Weiterleitung von WordPress. Anker, Startseite `/`, externe Adressen, `mailto:` und `tel:` bleiben unverändert; Seitendaten müssen nicht angepasst werden.
 - Hinweis: Nach dem Update zeigen betroffene Seiten einmal „Daten geändert“; ein erneuter Import übernimmt die neuen Links. Datenformat 1, kompatibel.
