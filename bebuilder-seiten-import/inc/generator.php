@@ -229,12 +229,13 @@ function bsi_gen_pruefe_anzahl( $ort, $wert, $def, &$bericht ) {
  * @return array{fehler: string[], hinweise: string[]}
  */
 function bsi_gen_pruefe_felder( $spec, $felder ) {
-	$b       = array(
+	$b   = array(
 		'fehler'   => array(),
 		'hinweise' => array(),
 	);
-	$tid     = $spec['id'];
-	$re_link = '~^(/([a-z0-9-]+/)*[a-z0-9-]*(#[a-z0-9-]+)?|#[a-z0-9-]+|https://[^\s"\'<>]+|mailto:[^\s@"\'<>]+@[^\s@"\'<>]+\.[a-z]{2,})$~';
+	$tid = $spec['id'];
+	// Ab 1.7.0: interne Pfade mit einfachen Abfrageparametern (?a=b&c=d, nur a-z0-9_-), z. B. zur Vorbelegung eines Formulars.
+	$re_link = '~^(/([a-z0-9-]+/)*[a-z0-9-]*(\?[a-z0-9_-]+=[a-z0-9-]*(&[a-z0-9_-]+=[a-z0-9-]*)*)?(#[a-z0-9-]+)?|#[a-z0-9-]+|https://[^\s"\'<>]+|mailto:[^\s@"\'<>]+@[^\s@"\'<>]+\.[a-z]{2,})$~';
 	$re_int  = '~^(/([a-z0-9-]+/)*[a-z0-9-]*(#[a-z0-9-]+)?|#[a-z0-9-]+)$~';
 	$re_bild = '~^/wp-content/uploads/[a-z0-9/_.-]+\.(webp|avif|jpg|jpeg|png|svg)$~';
 
@@ -372,7 +373,7 @@ function bsi_gen_link( $link, $text, $tid, &$bericht ) {
 }
 
 /**
- * Interne Pfade (/seite, /bereich/seite, optional mit #anker) erhalten die
+ * Interne Pfade (/seite, /bereich/seite, optional mit ?parameter und #anker) erhalten die
  * Schreibweise der Permalink-Einstellung (user_trailingslashit), damit der
  * Link ohne Weiterleitung auf die kanonische Adresse zeigt. Anker, Startseite,
  * Dateien, externe Adressen, mailto: und tel: bleiben unverändert.
@@ -381,10 +382,10 @@ function bsi_gen_link( $link, $text, $tid, &$bericht ) {
  * @return string
  */
 function bsi_gen_interner_link( $link ) {
-	if ( ! function_exists( 'user_trailingslashit' ) || ! preg_match( '~^(/[a-z0-9/-]*[a-z0-9-])(#[a-z0-9-]+)?$~', (string) $link, $m ) ) {
+	if ( ! function_exists( 'user_trailingslashit' ) || ! preg_match( '~^(/[a-z0-9/-]*[a-z0-9-])(\?[a-z0-9_=&-]+)?(#[a-z0-9-]+)?$~', (string) $link, $m ) ) {
 		return $link;
 	}
-	return user_trailingslashit( $m[1], 'page' ) . ( isset( $m[2] ) ? $m[2] : '' );
+	return user_trailingslashit( $m[1], 'page' ) . ( isset( $m[2] ) ? $m[2] : '' ) . ( isset( $m[3] ) ? $m[3] : '' );
 }
 
 /**
