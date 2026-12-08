@@ -749,6 +749,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 			$erg['post_id']     = $post_id;
 			$erg['meldungen'][] = 'Unverändert: Daten und Seite entsprechen dem letzten Import, nichts geschrieben.';
 			bsi_import_status_setzen( $post_id, $erg );
+			bsi_sprache_setzen( $page_id, $post_id, $daten, $erg );
 			bsi_import_sonderseiten( $page_id, $post_id, $erg );
 			return $erg;
 		}
@@ -821,6 +822,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 		return $erg;
 	}
 	bsi_import_seitenoptionen( $post_id, $seite, $optionen, $erg );
+	bsi_sprache_setzen( $page_id, $post_id, $daten, $erg );
 	update_post_meta(
 		$post_id,
 		bsi_meta( 'import' ),
@@ -921,7 +923,8 @@ function bsi_import_eltern( $seite, $daten ) {
 	}
 	$eltern_pfad = substr( $pfad, 0, strrpos( $pfad, '/' ) );
 	foreach ( $daten['seiten'] as $id => $kandidat ) {
-		if ( bsi_import_pfad( $kandidat ) === $eltern_pfad ) {
+		// Ab 1.7.0: Elternseite in derselben Sprache (Seiten ohne Sprache untereinander).
+		if ( bsi_import_pfad( $kandidat ) === $eltern_pfad && bsi_sprache_von( $kandidat ) === bsi_sprache_von( $seite ) ) {
 			return array(
 				'pfad'    => $eltern_pfad,
 				'page_id' => (string) $id,
@@ -978,7 +981,9 @@ function bsi_import_vorpruefung( $seite, $daten ) {
 	);
 	bsi_gen_formular_rueckruf( false );
 	bsi_gen_medien_rueckruf( false );
-	$gen['fehler'] = array_merge( $fehlt, $gen['fehler'] );
+	$sprache         = bsi_sprache_pruefe( $seite, $daten );
+	$gen['fehler']   = array_merge( $fehlt, $sprache['fehler'], $gen['fehler'] );
+	$gen['hinweise'] = array_merge( $gen['hinweise'], $sprache['hinweise'] );
 	return $gen;
 }
 
