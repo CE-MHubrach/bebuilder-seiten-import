@@ -1,6 +1,7 @@
 <?php
 /**
- * Medien aus dem Child-Theme in die Mediathek übernehmen (Projektschlüssel „medien“).
+ * Medien aus dem Child-Theme oder dem Ordner „medien_basis“ in die Mediathek übernehmen
+ * (Projektschlüssel „medien“).
  * Jedes Medium hat eine Kennung; Seiten-JSON verweisen mit „medien:<kennung>“ darauf.
  * Die Übernahme ist ein geteilter Inhalt (Werkzeuge → Seiten-Import, Abschnitt
  * „Geteilte Inhalte“): Datei einmal hochladen, bei geänderter Datei oder geändertem
@@ -12,7 +13,28 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Konfigurierte Medien: Kennung → { datei, alt, titel }; datei relativ zum Child-Theme.
+ * Basisordner der Mediendateien mit abschließendem Schrägstrich: Projektschlüssel
+ * „medien_basis“ (absoluter Pfad, z. B. Ordner eines Projekt-Plugins) oder das aktive
+ * (Child-)Theme. Der Ordner muss existieren und unter wp-content liegen; sonst ''.
+ *
+ * @return string
+ */
+function bsi_medien_basis() {
+	$basis = bsi_projekt( 'medien_basis', '' );
+	if ( ! is_string( $basis ) || '' === $basis ) {
+		$basis = get_stylesheet_directory();
+	}
+	$echt   = realpath( $basis );
+	$inhalt = realpath( WP_CONTENT_DIR );
+	if ( false === $echt || false === $inhalt || ! is_dir( $echt ) || 0 !== strpos( trailingslashit( $echt ), trailingslashit( $inhalt ) ) ) {
+		return '';
+	}
+	return trailingslashit( $echt );
+}
+
+/**
+ * Konfigurierte Medien: Kennung → { datei, alt, titel }; datei relativ zum Basisordner
+ * (bsi_medien_basis()).
  *
  * @return array<string, array{datei: string, alt: string, titel: string}>
  */
@@ -33,17 +55,22 @@ function bsi_medien_konfig() {
 }
 
 /**
- * Absoluter Pfad der Quelldatei im Child-Theme oder '' bei unzulässigem oder fehlendem Pfad.
+ * Absoluter Pfad der Quelldatei im Basisordner oder '' bei unzulässigem oder fehlendem Pfad.
+ * Auch über Verknüpfungen darf die Datei den Basisordner nicht verlassen.
  *
- * @param string $datei Pfad relativ zum Child-Theme.
+ * @param string $datei Pfad relativ zum Basisordner.
  * @return string
  */
 function bsi_medien_quelle( $datei ) {
 	if ( ! preg_match( '~^[a-z0-9_-]+(/[a-z0-9_-]+)*/[a-z0-9_.-]+\.(webp|avif|jpg|jpeg|png)$~', $datei ) || false !== strpos( $datei, '..' ) ) {
 		return '';
 	}
-	$pfad = trailingslashit( get_stylesheet_directory() ) . $datei;
-	return is_readable( $pfad ) ? $pfad : '';
+	$basis = bsi_medien_basis();
+	if ( '' === $basis ) {
+		return '';
+	}
+	$pfad = realpath( $basis . $datei );
+	return ( false !== $pfad && 0 === strpos( $pfad, $basis ) && is_readable( $pfad ) ) ? $pfad : '';
 }
 
 /**
@@ -115,7 +142,7 @@ function bsi_medien_uebernehmen( $id, &$erg ) {
 	$m      = $medien[ $id ];
 	$quelle = bsi_medien_quelle( $m['datei'] );
 	if ( '' === $quelle ) {
-		$erg['meldungen'][] = "Medium {$id}: Datei {$m['datei']} fehlt oder Pfad unzulässig.";
+		$erg['meldungen'][] = '' === bsi_medien_basis() ? "Medium {$id}: Basisordner (medien_basis) fehlt oder liegt nicht unter wp-content." : "Medium {$id}: Datei {$m['datei']} fehlt oder Pfad unzulässig.";
 		return 0;
 	}
 	require_once ABSPATH . 'wp-admin/includes/file.php';

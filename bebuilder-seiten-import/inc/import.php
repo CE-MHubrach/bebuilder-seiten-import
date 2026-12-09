@@ -650,11 +650,9 @@ function bsi_import_layout( $art, $optionen, &$erg ) {
 }
 
 /**
- * Setzt Seitenoptionen (BeTheme) und SEO-Felder (Rank Math) einer importierten Seite.
+ * Setzt Seitenoptionen (BeTheme) und SEO-Felder (Rank Math oder Yoast SEO) einer importierten Seite.
  * BeTheme 29.0.8: mfn_header_template, mfn_footer_template, mfn-post-hide-title,
- * mfn-post-remove-padding (class-mfn-post-type-page.php). Rank Math 1.0.283:
- * rank_math_title, rank_math_description, rank_math_focus_keyword, rank_math_robots
- * (includes/class-metadata.php, Präfix rank_math_; robots als Liste).
+ * mfn-post-remove-padding (class-mfn-post-type-page.php). SEO: bsi_import_seo_schreiben().
  *
  * @param int   $post_id  Post-ID.
  * @param array $seite    Seiten-JSON.
@@ -671,19 +669,80 @@ function bsi_import_seitenoptionen( $post_id, $seite, $optionen, &$erg ) {
 	update_post_meta( $post_id, 'mfn-post-hide-title', '1' );
 	update_post_meta( $post_id, 'mfn-post-remove-padding', '1' );
 
-	$seo = isset( $seite['seo'] ) && is_array( $seite['seo'] ) ? $seite['seo'] : array();
-	if ( ! empty( $seo['title'] ) ) {
-		update_post_meta( $post_id, 'rank_math_title', sanitize_text_field( $seo['title'] ) );
+	bsi_import_seo_schreiben( $post_id, isset( $seite['seo'] ) && is_array( $seite['seo'] ) ? $seite['seo'] : array() );
+}
+
+/**
+ * SEO-Plugin, für das der Import die Felder schreibt (Projektschlüssel „seo_plugin“).
+ *
+ * @return string rank_math (Standard), yoast oder '' bei unbekanntem Wert.
+ */
+function bsi_import_seo_plugin() {
+	$wert = bsi_projekt( 'seo_plugin', 'rank_math' );
+	return in_array( $wert, array( 'rank_math', 'yoast' ), true ) ? $wert : '';
+}
+
+/**
+ * Prüft die SEO-Konfiguration (für Vorprüfung und Trockenlauf).
+ *
+ * @return array{fehler: string[], hinweise: string[]}
+ */
+function bsi_import_seo_pruefe() {
+	$erg    = array(
+		'fehler'   => array(),
+		'hinweise' => array(),
+	);
+	$plugin = bsi_import_seo_plugin();
+	if ( '' === $plugin ) {
+		$erg['fehler'][] = 'Projektschlüssel seo_plugin: erlaubt sind rank_math und yoast.';
+	} elseif ( 'yoast' === $plugin && ! defined( 'WPSEO_VERSION' ) ) {
+		$erg['hinweise'][] = 'SEO-Felder für Yoast SEO: Yoast SEO ist nicht aktiv, die Felder werden gespeichert, aber nicht ausgegeben.';
+	} elseif ( 'rank_math' === $plugin && ! defined( 'RANK_MATH_VERSION' ) && defined( 'WPSEO_VERSION' ) ) {
+		$erg['hinweise'][] = 'SEO-Felder für Rank Math, aktiv ist aber Yoast SEO: Projektschlüssel seo_plugin auf yoast setzen.';
 	}
-	if ( ! empty( $seo['description'] ) ) {
-		update_post_meta( $post_id, 'rank_math_description', sanitize_text_field( $seo['description'] ) );
+	return $erg;
+}
+
+/**
+ * Schreibt die SEO-Felder einer importierten Seite.
+ * Rank Math 1.0.283: rank_math_title, rank_math_description, rank_math_focus_keyword,
+ * rank_math_robots (includes/class-metadata.php, Präfix rank_math_; robots als Liste).
+ * Yoast SEO (WPSEO_Meta, Präfix _yoast_wpseo_): title, metadesc, focuskw,
+ * meta-robots-noindex ('1' = noindex, '2' = index). Nicht geprüft: ob Yoast seine Indexables
+ * nach direkt geschriebenen Meta-Werten sofort aktualisiert; im Pilot an der Yoast-Box prüfen.
+ *
+ * @param int   $post_id Post-ID.
+ * @param array $seo     Schlüssel title, description, keyword, index.
+ */
+function bsi_import_seo_schreiben( $post_id, $seo ) {
+	$yoast  = 'yoast' === bsi_import_seo_plugin();
+	$felder = $yoast
+		? array(
+			'title'       => '_yoast_wpseo_title',
+			'description' => '_yoast_wpseo_metadesc',
+			'keyword'     => '_yoast_wpseo_focuskw',
+		)
+		: array(
+			'title'       => 'rank_math_title',
+			'description' => 'rank_math_description',
+			'keyword'     => 'rank_math_focus_keyword',
+		);
+	$index  = isset( $seo['index'] ) && true === $seo['index'];
+	foreach ( array( 'title', 'description' ) as $k ) {
+		if ( ! empty( $seo[ $k ] ) ) {
+			update_post_meta( $post_id, $felder[ $k ], sanitize_text_field( $seo[ $k ] ) );
+		}
 	}
 	if ( ! empty( $seo['keyword'] ) ) {
-		update_post_meta( $post_id, 'rank_math_focus_keyword', sanitize_text_field( $seo['keyword'] ) );
+		update_post_meta( $post_id, $felder['keyword'], sanitize_text_field( $seo['keyword'] ) );
 	} else {
-		delete_post_meta( $post_id, 'rank_math_focus_keyword' );
+		delete_post_meta( $post_id, $felder['keyword'] );
 	}
-	update_post_meta( $post_id, 'rank_math_robots', ( isset( $seo['index'] ) && true === $seo['index'] ) ? array( 'index' ) : array( 'noindex' ) );
+	if ( $yoast ) {
+		update_post_meta( $post_id, '_yoast_wpseo_meta-robots-noindex', $index ? '2' : '1' );
+	} else {
+		update_post_meta( $post_id, 'rank_math_robots', $index ? array( 'index' ) : array( 'noindex' ) );
+	}
 }
 
 /**
@@ -982,8 +1041,9 @@ function bsi_import_vorpruefung( $seite, $daten ) {
 	bsi_gen_formular_rueckruf( false );
 	bsi_gen_medien_rueckruf( false );
 	$sprache         = bsi_sprache_pruefe( $seite, $daten );
-	$gen['fehler']   = array_merge( $fehlt, $sprache['fehler'], $gen['fehler'] );
-	$gen['hinweise'] = array_merge( $gen['hinweise'], $sprache['hinweise'] );
+	$seo             = bsi_import_seo_pruefe();
+	$gen['fehler']   = array_merge( $fehlt, $sprache['fehler'], $seo['fehler'], $gen['fehler'] );
+	$gen['hinweise'] = array_merge( $gen['hinweise'], $sprache['hinweise'], $seo['hinweise'] );
 	return $gen;
 }
 
