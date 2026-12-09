@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       BeBuilder Seiten-Import
  * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
- * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert das Child-Theme über den Filter bsi_projekt.
- * Version:           1.7.0
+ * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert ein Child-Theme oder Projekt-Plugin über den Filter bsi_projekt.
+ * Version:           1.8.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Website-Produktionssystem
@@ -22,7 +22,8 @@
  * Aufbau: inc/generator.php (Spec + Seitenfelder → BeBuilder-Array, ohne
  * Datenbank), inc/import.php (Schreiben wie BeTheme, Stapel, Status,
  * Zurücksetzen, Protokoll), inc/einstellungen.php (Grundeinstellungen),
- * inc/bestand.php (Bestandsanalyse, nur lesend), inc/admin.php (Werkzeuge → Seiten-Import).
+ * inc/bestand.php (Bestandsanalyse, nur lesend), inc/aufbau.php (Aufbau-Export, nur
+ * lesend), inc/admin.php (Werkzeuge → Seiten-Import).
  *
  * Projektkonfiguration (Filter bsi_projekt, Array):
  *   name             Anzeigename des Projekts.
@@ -37,15 +38,18 @@
  *   seite_404        page_id der 404-Seite (optional).
  *   einstellungen    optional: Grundeinstellungen für WordPress (feste Liste) und
  *                    BeTheme, je Schlüssel → Wert (Aufbau: README.md, Schnittstelle).
- *   medien           optional: Kennung → { datei (relativ zum Child-Theme), alt, titel };
+ *   medien           optional: Kennung → { datei (relativ zu medien_basis), alt, titel };
  *                    Bildfelder verweisen mit „medien:<kennung>“ darauf.
+ *   medien_basis     optional: absoluter Ordner der Mediendateien unter wp-content
+ *                    (Standard: aktives Child-Theme), z. B. Ordner eines Projekt-Plugins.
+ *   seo_plugin       optional: rank_math (Standard) oder yoast.
  *
  * @package bebuilder-seiten-import
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BSI_VERSION', '1.7.0' );
+define( 'BSI_VERSION', '1.8.0' );
 /** Hauptdatei (für plugin_basename). */
 define( 'BSI_DATEI', __FILE__ );
 /** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */
@@ -130,5 +134,6 @@ if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() 
 	require_once __DIR__ . '/inc/einstellungen.php';
 	require_once __DIR__ . '/inc/medien.php';
 	require_once __DIR__ . '/inc/bestand.php';
+	require_once __DIR__ . '/inc/aufbau.php';
 	require_once __DIR__ . '/inc/admin.php';
 }

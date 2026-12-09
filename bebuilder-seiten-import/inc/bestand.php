@@ -342,7 +342,8 @@ function bsi_bestand_abschnitt() {
 	$a = bsi_bestand_analyse();
 	echo '<details style="margin:1em 0 2em"><summary><strong>' . esc_html__( 'Bestandsanalyse (nur lesend)', 'bebuilder-seiten-import' ) . '</strong></summary>';
 	echo '<p>' . esc_html__( 'Zeigt, was auf dieser Website vorhanden ist. Die Analyse ändert nichts und stellt keine externen Anfragen.', 'bebuilder-seiten-import' ) . '</p>';
-	echo '<p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=bsi_bestand' ), 'bsi_bestand' ) ) . '">' . esc_html__( 'Als JSON herunterladen', 'bebuilder-seiten-import' ) . '</a></p>';
+	echo '<p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=bsi_bestand' ), 'bsi_bestand' ) ) . '">' . esc_html__( 'Als JSON herunterladen', 'bebuilder-seiten-import' ) . '</a> <a class="button" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'BeBuilder-Aufbau aller Seiten, Beiträge und Templates (JSON)', 'bebuilder-seiten-import' ) . '</a></p>';
+	echo '<p>' . esc_html__( 'Der Aufbau-Export liest den gespeicherten BeBuilder-Aufbau mit Texten und Seitenoptionen, als Grundlage für Komponenten-Spezifikationen. Er ändert nichts.', 'bebuilder-seiten-import' ) . '</p>';
 
 	echo '<h3>' . esc_html__( 'Umgebung', 'bebuilder-seiten-import' ) . '</h3><ul>';
 	foreach ( array_merge( $a['umgebung'], $a['einstellungen'] ) as $k => $v ) {
@@ -353,9 +354,9 @@ function bsi_bestand_abschnitt() {
 
 	echo '<h3>' . esc_html__( 'Seiten', 'bebuilder-seiten-import' ) . '</h3>';
 	bsi_admin_tabelle_auf( __( 'Seiten im Bestand', 'bebuilder-seiten-import' ) );
-	echo '<table class="widefat striped"><thead><tr><th>ID</th><th>' . esc_html__( 'Pfad', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Titel', 'bebuilder-seiten-import' ) . '</th><th>Status</th><th>BeBuilder</th><th>Import</th><th>' . esc_html__( 'Geändert', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
+	echo '<table class="widefat striped"><thead><tr><th>ID</th><th>' . esc_html__( 'Pfad', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Titel', 'bebuilder-seiten-import' ) . '</th><th>Status</th><th>BeBuilder</th><th>Import</th><th>' . esc_html__( 'Geändert', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Aufbau', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
 	foreach ( $a['seiten'] as $s ) {
-		echo '<tr><td>' . (int) $s['id'] . '</td><td><code>' . esc_html( $s['pfad'] ) . '</code>' . ( $s['startseite'] ? ' ' . esc_html__( '(Startseite)', 'bebuilder-seiten-import' ) : '' ) . '</td><td>' . esc_html( $s['titel'] ) . '</td><td>' . esc_html( $s['status'] ) . '</td><td>' . ( $s['bebuilder'] ? '✓' : '–' ) . '</td><td>' . esc_html( '' !== $s['import'] ? $s['import'] : '–' ) . '</td><td>' . esc_html( $s['geaendert'] ) . '</td></tr>';
+		echo '<tr><td>' . (int) $s['id'] . '</td><td><code>' . esc_html( $s['pfad'] ) . '</code>' . ( $s['startseite'] ? ' ' . esc_html__( '(Startseite)', 'bebuilder-seiten-import' ) : '' ) . '</td><td>' . esc_html( $s['titel'] ) . '</td><td>' . esc_html( $s['status'] ) . '</td><td>' . ( $s['bebuilder'] ? '✓' : '–' ) . '</td><td>' . esc_html( '' !== $s['import'] ? $s['import'] : '–' ) . '</td><td>' . esc_html( $s['geaendert'] ) . '</td><td>' . ( $s['bebuilder'] ? '<a href="' . esc_url( bsi_aufbau_url( $s['id'] ) ) . '">JSON</a>' : '–' ) . '</td></tr>';
 	}
 	echo '</tbody></table></div>';
 	if ( $a['doppelte_pfade'] ) {

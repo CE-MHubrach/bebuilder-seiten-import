@@ -1,6 +1,6 @@
 # BeBuilder Seiten-Import (WordPress-Plugin)
 
-Erzeugt BeBuilder-Seiten für BeTheme aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Werkzeuge → Seiten-Import: Übersicht, Trockenlauf, „Alles importieren“, „Nur Geänderte“, Auswahl, geteilte Inhalte (Global Sections, Formulare, Header/Footer), Zurücksetzen, Protokoll, Startseite und 404-Seite festlegen, Bestandsanalyse (nur lesend).
+Erzeugt BeBuilder-Seiten für BeTheme aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Werkzeuge → Seiten-Import: Übersicht, Trockenlauf, „Alles importieren“, „Nur Geänderte“, Auswahl, geteilte Inhalte (Global Sections, Formulare, Header/Footer), Zurücksetzen, Protokoll, Startseite und 404-Seite festlegen, Bestandsanalyse und Aufbau-Export (nur lesend).
 
 ## Zusammenspiel mit dem Skill „website-produktionssystem“
 
@@ -11,7 +11,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | Komponenten-Spezifikationen `specs/components/*.json` nach Schema `specs/schema/komponente.schema.json` | liest Specs aus den Importdaten, erzeugt daraus Sektionen, Wraps und Elemente |
 | Seiten-JSON `pages/*.json`, Global Sections `pages/global/`, Formulare `formulare/*.json` | legt Seiten als Entwurf an, Global Sections als Template, Formulare in Contact Form 7 |
 | `tools/baue_importdaten.py` bündelt alles in `<child-theme>/import/<projekt>-daten.php` (Datenformat 1) | prüft das Datenformat und lehnt fremde Formate ab |
-| Child-Theme meldet das Projekt über den Filter `bsi_projekt` an (Vorlage `inc/projekt.php`) | liest Konfiguration, Präfixe und Layout aus dem Filter |
+| Child-Theme oder Projekt-Plugin meldet das Projekt über den Filter `bsi_projekt` an (Vorlage `inc/projekt.php`) | liest Konfiguration, Präfixe und Layout aus dem Filter |
 | Referenz 04 beschreibt Generator, Import und Pilot und nennt die Mindestversion des Plugins | Quelle und Releases: dieses Repository (`CE-MHubrach/bebuilder-seiten-import`) |
 
 **Regel:** Die Schnittstelle unten ändern Skill und Plugin nur gemeinsam. Eine inkompatible Änderung erhöht `BSI_DATENFORMAT` im Plugin und `format` in `baue_importdaten.py` im selben Schritt; das Skill-CHANGELOG nennt die passende Plugin-Version, das Plugin-CHANGELOG (`CHANGELOG.md` dieses Repositorys) die passende Skill-Version. Projekte pinnen eine Plugin-Version samt SHA-256 und beziehen das Release-ZIP; sie kopieren den Code nicht.
@@ -19,7 +19,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 ## Installation
 
 1. ZIP `bebuilder-seiten-import_<version>.zip` aus den [Releases dieses Repositorys](https://github.com/CE-MHubrach/bebuilder-seiten-import/releases), SHA-256 gegen `SHA256SUMS.txt` prüfen.
-2. Plugins → Installieren → Plugin hochladen, aktivieren (oder vorhandene Version ersetzen). Voraussetzungen: WordPress ab 6.5 (Laufzeittest mit 7.1.5), PHP ab 8.1, BeTheme (getestet 29.0.8), Child-Theme mit Filter `bsi_projekt`, für Formulare Contact Form 7 (Laufzeittest mit 6.2.6); enthält ein Formular den Platzhalter `{{honeypot}}`, zusätzlich ein Plugin mit dem CF7-Tag `honeypot` (z. B. CF7 Apps).
+2. Plugins → Installieren → Plugin hochladen, aktivieren (oder vorhandene Version ersetzen). Voraussetzungen: WordPress ab 6.5 (Laufzeittest mit 7.1.5), PHP ab 8.1, BeTheme (getestet 29.0.8), Child-Theme oder Projekt-Plugin mit Filter `bsi_projekt` (ab 1.8.0 ohne Child-Theme möglich, siehe unten), für Formulare Contact Form 7 (Laufzeittest mit 6.2.6); enthält ein Formular den Platzhalter `{{honeypot}}`, zusätzlich ein Plugin mit dem CF7-Tag `honeypot` (z. B. CF7 Apps).
 3. Werkzeuge → Seiten-Import (Link auch in der Plugin-Liste). Vor dem ersten Import Backup.
 
 **Updates:** nur über das Release-ZIP. `Update URI: false` verhindert, dass WordPress ein gleichnamiges Plugin aus wordpress.org als Update anbietet.
@@ -28,7 +28,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 
 **Deinstallation:** löscht nur Protokoll, Sperre, Berichte und die Sicherung der Einstellungen des Plugins (übernommene Einstellungen bleiben gesetzt). Importierte Seiten, Templates, Formulare und ihre Meta-Schlüssel bleiben (gehören zur Website; bei Neuinstallation wieder erkannt).
 
-**Datenschutz:** Das Plugin erzeugt keine Ausgabe im Frontend, lädt dort keinen Code und stellt keine externen Anfragen. Das Protokoll (Option `bsi_protokoll`, 20 Einträge, nur für Administratoren sichtbar) speichert den Benutzernamen des auslösenden Administrators zur Nachvollziehbarkeit. Die Bestandsanalyse (ab 1.6.0) liest nur; sie zeigt Seitentitel, Plugin- und Theme-Daten, keine Benutzer, Einsendungen oder Formularempfänger, und speichert nichts.
+**Datenschutz:** Das Plugin erzeugt keine Ausgabe im Frontend, lädt dort keinen Code und stellt keine externen Anfragen. Das Protokoll (Option `bsi_protokoll`, 20 Einträge, nur für Administratoren sichtbar) speichert den Benutzernamen des auslösenden Administrators zur Nachvollziehbarkeit. Die Bestandsanalyse (ab 1.6.0) liest nur; sie zeigt Seitentitel, Plugin- und Theme-Daten, keine Benutzer, Einsendungen oder Formularempfänger, und speichert nichts. Der Aufbau-Export (ab 1.8.0) liest nur den gespeicherten BeBuilder-Aufbau mit Texten und Seitenoptionen; er speichert nichts.
 
 ## Schnittstelle (Datenformat 1)
 
@@ -37,7 +37,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | Schlüssel | Pflicht | Bedeutung |
 | --- | --- | --- |
 | `name` | ja | Anzeigename des Projekts |
-| `version` | ja | Version der Projektdaten (meist Child-Theme-Version); Teil der Prüfsummen |
+| `version` | ja | Version der Projektdaten (Child-Theme- oder Projekt-Plugin-Version); Teil der Prüfsummen |
 | `daten` | ja | Importdaten (siehe unten) |
 | `praefix` | empfohlen | CSS-Präfix der Projektklassen, z. B. `abc` → `abc-tpl-hero`, `abc-section--gerade` (Standard `bsi`) |
 | `meta_praefix` | empfohlen | Präfix der Post-Meta-Schlüssel, z. B. `_abc` (Standard `_bsi`); nach dem ersten Import nicht mehr ändern |
@@ -47,7 +47,9 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | `startseite` | nein | page_id der Startseite (Knopf „Als Startseite festlegen“) |
 | `seite_404` | nein | page_id der 404-Seite (Knopf „Als 404-Seite in BeTheme setzen“) |
 | `einstellungen` | nein | Grundeinstellungen: `wordpress` (Option → Wert; erlaubt nur `blogname`, `blogdescription`, `timezone_string`, `date_format`, `time_format`, `start_of_week`, `permalink_structure`, `default_comment_status`, `default_ping_status`, `default_pingback_flag`, `comment_registration`, `comment_moderation`, `comments_notify`, `moderation_notify`, `close_comments_for_old_posts`, `close_comments_days_old`, `show_comments_cookies_opt_in`, `show_avatars`, `avatar_default`, `users_can_register`, `blog_public`, `rss_use_excerpt`, `uploads_use_yearmonth_folders`; Werte Text oder Zahl) und `betheme` (Schlüssel der Option `betheme` → Text, Zahl oder Liste von Texten, z. B. `google-font-mode`). Übernehmen erst nach Trockenlauf und Rückfrage; Zurücksetzen auf den Stand davor. Die BeTheme-Option wird direkt geschrieben, ohne Validierungs-Hooks der Theme Options. |
-| `medien` | nein | Medien aus dem Child-Theme: Kennung (`a-z0-9-`) → `datei` (Pfad relativ zum Child-Theme, `webp`, `avif`, `jpg`, `jpeg`, `png`), `alt`, `titel`. Bildfelder verweisen mit `medien:<kennung>`; die Übernahme in die Mediathek ist ein geteilter Inhalt. Setzt den Standard-Upload-Ordner `/wp-content/uploads/` voraus. |
+| `medien` | nein | Medien: Kennung (`a-z0-9-`) → `datei` (Pfad relativ zu `medien_basis`, `webp`, `avif`, `jpg`, `jpeg`, `png`), `alt`, `titel`. Bildfelder verweisen mit `medien:<kennung>`; die Übernahme in die Mediathek ist ein geteilter Inhalt. Setzt den Standard-Upload-Ordner `/wp-content/uploads/` voraus. |
+| `medien_basis` | nein | Ab 1.8.0: absoluter Ordner der Mediendateien, z. B. `__DIR__ . '/medien'` in einem Projekt-Plugin. Standard: Ordner des aktiven (Child-)Themes. Der Ordner muss existieren und unter `wp-content` liegen; Dateien dürfen ihn auch über Verknüpfungen nicht verlassen, sonst Fehler beim Medium. |
+| `seo_plugin` | nein | Ab 1.8.0: `rank_math` (Standard, wie bisher) oder `yoast`. Bestimmt, in welche Felder der Import `seo` schreibt. Unbekannter Wert ist ein Fehler der Vorprüfung; gewähltes Plugin nicht aktiv oder Rank Math gewählt bei aktivem Yoast SEO ist ein Hinweis. |
 | `seitenstatus` | nein | `publish` oder `draft` (Standard). Mit `publish` legt der Import Seiten veröffentlicht an und aktualisiert vom Import angelegte veröffentlichte Seiten, solange sie im BeBuilder unverändert sind; das Projekt setzt den Wert nur, solange die Website für Besucher gesperrt ist (Wartungsmodus). Startseite und 404-Seite legt der Import ab 1.3.0 automatisch fest. |
 
 ### Importdaten
@@ -75,7 +77,7 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 
 ### Was das Plugin schreibt
 
-- Seiten: Post-Typ `page`, Status Entwurf; `mfn-page-items`, `mfn-builder-preview`, `mfn-page-items-seo`, `Mfn_Helper::preparePostUpdate`; BeTheme-Seitenoptionen (Header/Footer-Template, Titel aus, Padding aus); Rank Math (`rank_math_title`, `_description`, `_focus_keyword`, `_robots`).
+- Seiten: Post-Typ `page`, Status Entwurf; `mfn-page-items`, `mfn-builder-preview`, `mfn-page-items-seo`, `Mfn_Helper::preparePostUpdate`; BeTheme-Seitenoptionen (Header/Footer-Template, Titel aus, Padding aus); SEO je `seo_plugin`: Rank Math (`rank_math_title`, `_description`, `_focus_keyword`, `_robots`) oder ab 1.8.0 Yoast SEO (`_yoast_wpseo_title`, `_metadesc`, `_focuskw`, `_meta-robots-noindex` mit `1` = noindex, `2` = index).
 - Global Sections und Header/Footer: Post-Typ `template` (veröffentlicht), `mfn_template_type` `section`/`header`/`footer`.
 - Formulare: Contact Form 7 über `wpcf7_save_contact_form()`.
 - Medien (ab 1.5.0): Mediathek über `media_handle_sideload()`, Alt-Text `_wp_attachment_image_alt`, Meta `_medien_id`, `_medien_hash` (mit Präfix).
@@ -91,6 +93,18 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 - Schreibende Aktionen laufen nie parallel (Sperre; ein Doppelklick wartet auf den ersten Lauf).
 - Lädt nur in der Verwaltung (`is_admin()`, nicht bei `admin-ajax.php`).
 - BeTheme-Version: getestet 29.0.8 (`BSI_BETHEME_GETESTET`); andere Versionen nur mit Bestätigung, danach Regressionslauf.
+
+## Projekt ohne Child-Theme (ab 1.8.0)
+
+Soll das aktive Theme unverändert bleiben, meldet ein kleines Projekt-Plugin das Projekt an: Es registriert den Filter `bsi_projekt` (Plugins laden vor dem Theme, der Filter steht also rechtzeitig bereit), liefert die Importdaten und setzt `medien_basis` auf seinen eigenen Medienordner. Für Websites im Betrieb ohne Wartungsmodus:
+
+- `seitenstatus` weglassen (Standard `draft`): Der Import legt nur Entwürfe an und ändert keine veröffentlichten Seiten.
+- Geteilte Inhalte, die auf alle Seiten wirken, nur bewusst konfigurieren: ohne `layout` legt der Import keine Header-/Footer-Templates an, ohne `einstellungen`, `startseite` und `seite_404` ändert er keine Optionen.
+- Gestaltung der neuen Seiten über Klassen, die das Theme oder das Zusatz-CSS der Website bereits kennen, oder über ein Stylesheet des Projekt-Plugins mit eigenem Präfix.
+
+## Aufbau-Export (ab 1.8.0, nur lesend)
+
+Unter Werkzeuge → Seiten-Import, Abschnitt Bestandsanalyse: je Seite mit BeBuilder ein Link „JSON“ und ein Knopf für alle Seiten, Beiträge und Templates mit BeBuilder (`admin-post.php?action=bsi_aufbau&id=<ID>` bzw. `&alle=1`, Nonce `bsi_aufbau`, `manage_options`). Inhalt je Eintrag: `id`, `typ` (`page`, `post`, `template`), `template_typ`, `titel`, `pfad`, `status`, `geaendert`, `seitenoptionen` (Meta-Schlüssel `mfn…` mit einfachen Werten bis 500 Zeichen, ohne Aufbaudaten), `uebersicht` (je Sektion `uid`, `classes`, `global_section`, Wraps mit Größe und Elementtypen) und `aufbau` (vollständiges BeBuilder-Array, serialisiert oder „encode“ dekodiert wie beim Import). Dazu `betheme` und `speicherart`. Grundlage, um Komponenten-Spezifikationen aus einer bestehenden Website abzuleiten. Schreibt nichts, keine externen Anfragen; Papierkorb und andere Post-Typen ausgeschlossen.
 
 ## Versionen
 
@@ -112,3 +126,4 @@ Das Plugin ist die WordPress-Hälfte des Website-Produktionssystems. Die Claude-
 | 1.5.3 | 1 | ab 1.13.0 | interne Links folgen der Permalink-Einstellung (Schrägstrich am Ende), keine Weiterleitung je Link |
 | 1.6.0 | 1 | ab 1.13.0 | Bestandsanalyse (nur lesend, JSON-Download); Formular-Schlüssel `zusatz` für Zusatzeinstellungen von Contact Form 7 |
 | 1.7.0 | 1 | ab 1.13.0 | Seiten-Schlüssel `sprache` und `uebersetzung_von` (Polylang: Sprache setzen, Übersetzungen verknüpfen, Elternseite je Sprache); Links mit einfachen Abfrageparametern |
+| 1.8.0 | 1 | ab 1.13.0 | Anmeldung auch aus einem Projekt-Plugin (Theme bleibt unverändert); Schlüssel `medien_basis` und `seo_plugin` (Yoast SEO); Aufbau-Export (nur lesend) |

@@ -13,7 +13,7 @@ WordPress-Plugin für BeTheme (BeBuilder): erzeugt Seiten aus Komponenten-Spezif
 3. In WordPress dasselbe ZIP hochladen (Plugins → Installieren → Plugin hochladen).
 4. Ein Update ist ein PR im Projekt, der `plugin.lock` ändert.
 
-Projektwerte gehören nicht in dieses Repository: Das Child-Theme meldet sie über den Filter `bsi_projekt` an.
+Projektwerte gehören nicht in dieses Repository: Das Child-Theme oder ein Projekt-Plugin (ab 1.8.0, Theme bleibt unverändert) meldet sie über den Filter `bsi_projekt` an.
 
 ## Aufbau
 
