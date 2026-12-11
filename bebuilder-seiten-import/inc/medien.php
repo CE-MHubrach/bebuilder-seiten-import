@@ -87,14 +87,21 @@ function bsi_medien_hash( $m ) {
 /**
  * Pfad /wp-content/uploads/… der übernommenen Datei eines Mediums oder ''.
  * Setzt den Standard-Upload-Ordner voraus (wie die Bildprüfung des Generators).
+ * Form „aufbau“ (ab 1.9.0, nativer BeBuilder-Aufbau): absolute Adresse mit „#<Anhang-ID>“,
+ * wie der BeBuilder sie in Bildfeldern speichert.
  *
- * @param string $id Kennung.
+ * @param string $id   Kennung.
+ * @param string $form pfad (Standard) oder aufbau.
  * @return string
  */
-function bsi_medien_pfad( $id ) {
+function bsi_medien_pfad( $id, $form = 'pfad' ) {
 	$anhang = bsi_import_finde( 'attachment', bsi_meta( 'medien_id' ), $id );
 	$datei  = $anhang ? (string) get_post_meta( $anhang, '_wp_attached_file', true ) : '';
-	return '' === $datei ? '' : '/wp-content/uploads/' . ltrim( $datei, '/' );
+	if ( '' === $datei ) {
+		return '';
+	}
+	$pfad = '/wp-content/uploads/' . ltrim( $datei, '/' );
+	return 'aufbau' === $form ? home_url( $pfad ) . '#' . (int) $anhang : $pfad;
 }
 
 /**

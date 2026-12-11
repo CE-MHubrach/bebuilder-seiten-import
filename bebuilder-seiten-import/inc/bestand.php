@@ -342,8 +342,8 @@ function bsi_bestand_abschnitt() {
 	$a = bsi_bestand_analyse();
 	echo '<details style="margin:1em 0 2em"><summary><strong>' . esc_html__( 'Bestandsanalyse (nur lesend)', 'bebuilder-seiten-import' ) . '</strong></summary>';
 	echo '<p>' . esc_html__( 'Zeigt, was auf dieser Website vorhanden ist. Die Analyse ändert nichts und stellt keine externen Anfragen.', 'bebuilder-seiten-import' ) . '</p>';
-	echo '<p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=bsi_bestand' ), 'bsi_bestand' ) ) . '">' . esc_html__( 'Als JSON herunterladen', 'bebuilder-seiten-import' ) . '</a> <a class="button" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'BeBuilder-Aufbau aller Seiten, Beiträge und Templates (JSON)', 'bebuilder-seiten-import' ) . '</a></p>';
-	echo '<p>' . esc_html__( 'Der Aufbau-Export liest den gespeicherten BeBuilder-Aufbau mit Texten und Seitenoptionen, als Grundlage für Komponenten-Spezifikationen. Er ändert nichts.', 'bebuilder-seiten-import' ) . '</p>';
+	echo '<p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=bsi_bestand' ), 'bsi_bestand' ) ) . '">' . esc_html__( 'Als JSON herunterladen', 'bebuilder-seiten-import' ) . '</a> <a class="button" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export: Aufbau und Inhalte aller Seiten, Beiträge, Portfolio-Einträge und Templates (JSON)', 'bebuilder-seiten-import' ) . '</a></p>';
+	echo '<p>' . esc_html__( 'Der Inhalte-Export liest BeBuilder-Aufbau, Inhalte, SEO-Felder und den Stand (Prüfsumme) jedes Eintrags. Grundlage, um die Website als Daten zu führen und Änderungen von Hand abzugleichen. Er ändert nichts.', 'bebuilder-seiten-import' ) . '</p>';
 
 	echo '<h3>' . esc_html__( 'Umgebung', 'bebuilder-seiten-import' ) . '</h3><ul>';
 	foreach ( array_merge( $a['umgebung'], $a['einstellungen'] ) as $k => $v ) {

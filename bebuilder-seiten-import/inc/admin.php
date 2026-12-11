@@ -1,8 +1,9 @@
 <?php
 /**
- * Oberfläche Werkzeuge → Seiten-Import: Übersicht aller Seiten und geteilten
+ * Oberfläche Werkzeuge → Seiten-Import: Übersicht aller Seiten, Beiträge und geteilten
  * Inhalte, Trockenlauf und Stapelimport („Alles“, „Nur Geänderte“, Auswahl),
- * Zurücksetzen, Startseite/404 festlegen, Protokoll.
+ * Zurücksetzen, Startseite/404 festlegen, Protokoll; ab 1.9.0 Änderungen an
+ * veröffentlichten Inhalten (Änderungsentwurf prüfen, veröffentlichen, wiederherstellen).
  *
  * Alle Aktionen laufen über ein Formular an admin-post.php (Aktion bsi_import)
  * mit Nonce und manage_options; Ergebnisse kommen per Transient zurück.
@@ -113,8 +114,11 @@ function bsi_admin_zustand_text( $zustand ) {
 		'unveraendert'       => __( 'unverändert, wird übersprungen', 'bebuilder-seiten-import' ),
 		'gesperrt'           => __( 'gesperrt, wird übersprungen', 'bebuilder-seiten-import' ),
 		'fehler'             => __( 'Fehler in den Daten', 'bebuilder-seiten-import' ),
+		'entwurf'            => __( 'Änderungsentwurf anlegen oder aktualisieren', 'bebuilder-seiten-import' ),
+		'entwurf_bereit'     => __( 'Änderungsentwurf bereit zum Veröffentlichen', 'bebuilder-seiten-import' ),
+		'live_geaendert'     => __( 'live von Hand geändert (gesperrt, erst abgleichen)', 'bebuilder-seiten-import' ),
 	);
-	return isset( $texte[ $zustand ] ) ? $texte[ $zustand ] : $zustand;
+	return isset( $texte[ $zustand ] ) ? $texte[ $zustand ] : bsi_aend_zustand_text( $zustand );
 }
 
 /**
@@ -135,9 +139,146 @@ function bsi_admin_marke( $zustand ) {
 		'gesperrt'           => 'warning',
 		'veroeffentlicht'    => 'warning',
 		'fehler'             => 'error',
+		'entwurf'            => 'info',
+		'entwurf_bereit'     => 'info',
+		'bereit'             => 'info',
+		'bereit_direkt'      => 'info',
+		'entwurf_veraltet'   => 'warning',
+		'entwurf_von_hand'   => 'warning',
+		'live_geaendert'     => 'error',
+		'ziel_fehlt'         => 'error',
 	);
 	$klasse = isset( $art[ $zustand ] ) ? $art[ $zustand ] : 'info';
 	return '<span class="bsi-marke bsi-marke--' . esc_attr( $klasse ) . '">' . esc_html( bsi_admin_zustand_text( $zustand ) ) . '</span>';
+}
+
+/**
+ * Titel eines Eintrags der Importdaten (für Meldungen).
+ *
+ * @param string $art     seite oder beitrag.
+ * @param string $kennung Kennung.
+ * @return string
+ */
+function bsi_admin_titel( $art, $kennung ) {
+	$daten = bsi_gen_daten();
+	if ( 'seite' === $art ) {
+		return isset( $daten['seiten'][ $kennung ]['title'] ) ? (string) $daten['seiten'][ $kennung ]['title'] : $kennung;
+	}
+	$liste = bsi_beitr_daten();
+	return isset( $liste[ $kennung ]['titel'] ) ? (string) $liste[ $kennung ]['titel'] : $kennung;
+}
+
+/**
+ * Muss ein Beitragseintrag importiert werden (nicht aktuell, kein fertiger Änderungsentwurf)?
+ *
+ * @param string $kennung Kennung.
+ * @return bool
+ */
+function bsi_admin_beitrag_offen( $kennung ) {
+	$liste = bsi_beitr_daten();
+	if ( ! isset( $liste[ $kennung ] ) ) {
+		return false;
+	}
+	if ( bsi_aend_zustaendig( 'beitrag', (string) $kennung, $liste[ $kennung ] ) ) {
+		return ! in_array( bsi_aend_status( 'beitrag', (string) $kennung, $liste[ $kennung ] )['zustand'], array( 'aktuell', 'entwurf_bereit' ), true );
+	}
+	return 'aktuell' !== bsi_beitr_status( (string) $kennung, $liste[ $kennung ] )['zustand'];
+}
+
+/**
+ * Tabelle „Änderungen an veröffentlichten Inhalten“ (ab 1.9.0): Änderungsentwürfe prüfen,
+ * veröffentlichen, vorherigen Stand wiederherstellen. Steht im Formular der Seite.
+ */
+function bsi_admin_aenderungen() {
+	$liste = bsi_aend_liste();
+	if ( ! $liste ) {
+		return;
+	}
+	$arten  = array(
+		'page'      => __( 'Seite', 'bebuilder-seiten-import' ),
+		'template'  => __( 'Template', 'bebuilder-seiten-import' ),
+		'post'      => __( 'Beitrag', 'bebuilder-seiten-import' ),
+		'portfolio' => __( 'Portfolio', 'bebuilder-seiten-import' ),
+	);
+	$bereit = 0;
+	echo '<h2>' . esc_html__( 'Änderungen an veröffentlichten Inhalten', 'bebuilder-seiten-import' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Bestehende und veröffentlichte Inhalte ändert der Import nie direkt: Er legt einen Änderungsentwurf an. Vorschau prüfen, dann „Änderung veröffentlichen“. Der Stand davor bleibt gesichert und lässt sich wiederherstellen. Wurde ein Inhalt live von Hand geändert, ist er gesperrt, bis die Daten abgeglichen sind (Inhalte-Export).', 'bebuilder-seiten-import' ) . '</p>';
+	bsi_admin_tabelle_auf( __( 'Änderungen an veröffentlichten Inhalten', 'bebuilder-seiten-import' ) );
+	echo '<table class="widefat striped"><thead><tr><td class="manage-column column-cb check-column"><span class="screen-reader-text">' . esc_html__( 'Auswahl', 'bebuilder-seiten-import' ) . '</span></td><th>' . esc_html__( 'Inhalt', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Art', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Zustand', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Geändert', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Aktionen', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
+	foreach ( $liste as $z ) {
+		$st      = $z['status'];
+		$wert    = $z['art'] . ':' . $z['kennung'];
+		$typ     = $st['ziel'] ? (string) get_post_type( $st['ziel'] ) : '';
+		$fertig  = 'entwurf_bereit' === $st['zustand'];
+		$bereit += $fertig ? 1 : 0;
+		echo '<tr><th class="check-column">' . ( $fertig ? '<input type="checkbox" name="bsi_aenderungen[]" value="' . esc_attr( $wert ) . '" aria-label="' . esc_attr( $z['titel'] ) . '">' : '' ) . '</th>';
+		echo '<td><strong>' . esc_html( $z['titel'] ) . '</strong>' . ( $st['ziel'] ? ' <code>' . esc_html( bsi_aend_pfad( $st['ziel'] ) ) . '</code>' : '' ) . '</td><td>' . esc_html( isset( $arten[ $typ ] ) ? $arten[ $typ ] : $typ ) . '</td><td>' . bsi_admin_marke( $st['zustand'] ) . ( '' !== $st['grund'] ? ' <span class="description">' . esc_html( $st['grund'] ) . '</span>' : '' ) . '</td><td>' . esc_html( implode( ', ', $st['unterschiede'] ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- bsi_admin_marke escaped.
+		$aktionen = array();
+		if ( $st['entwurf'] ) {
+			$aktionen[] = bsi_admin_vorschau_link( $st['entwurf'], __( 'Änderungsentwurf', 'bebuilder-seiten-import' ) . ' ' . $z['titel'] );
+			$aktionen[] = bsi_admin_bearbeiten_link( $st['entwurf'], __( 'Entwurf öffnen', 'bebuilder-seiten-import' ), $z['titel'] );
+		}
+		if ( $st['ziel'] && 'template' !== $typ ) {
+			$url = get_permalink( $st['ziel'] );
+			if ( $url ) {
+				$aktionen[] = '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Live ansehen', 'bebuilder-seiten-import' ) . bsi_admin_sr( ' ' . $z['titel'] . ' ' . __( '(öffnet in neuem Tab)', 'bebuilder-seiten-import' ) ) . '</a>';
+			}
+		}
+		if ( $fertig ) {
+			$aktionen[] = '<button class="button button-primary" name="bsi_aktion" value="' . esc_attr( 'veroeffentlichen:' . $wert ) . '"' . bsi_admin_rueckfrage( sprintf( /* translators: %s: Titel */ __( 'Änderung an „%s“ jetzt veröffentlichen? Sie ist sofort live; der Stand davor bleibt gesichert.', 'bebuilder-seiten-import' ), $z['titel'] ) ) . '>' . esc_html__( 'Änderung veröffentlichen', 'bebuilder-seiten-import' ) . bsi_admin_sr( ' ' . $z['titel'] ) . '</button>';
+		}
+		if ( $st['hat_vorher'] ) {
+			$aktionen[] = '<button class="button-link" name="bsi_aktion" value="' . esc_attr( 'wiederherstellen:' . $st['ziel'] ) . '"' . bsi_admin_rueckfrage( __( 'Den vor der letzten Veröffentlichung gesicherten Stand wiederherstellen? Wirkt sofort live.', 'bebuilder-seiten-import' ) ) . '>' . esc_html__( 'Vorherigen Stand wiederherstellen', 'bebuilder-seiten-import' ) . bsi_admin_sr( ' ' . $z['titel'] ) . '</button>';
+		}
+		echo implode( ' · ', array_filter( $aktionen ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+		echo '</td></tr>';
+	}
+	echo '</tbody></table></div>';
+	if ( $bereit ) {
+		if ( ! bsi_import_gab_import() ) {
+			echo '<label style="display:block;margin:.5em 0"><input type="checkbox" name="bsi_backup" value="1"> ' . esc_html__( 'Backup ist erstellt (Pflicht vor der ersten Veröffentlichung)', 'bebuilder-seiten-import' ) . '</label>';
+		}
+		echo '<p><button class="button" name="bsi_aktion" value="veroeffentlichen_auswahl"' . bsi_admin_rueckfrage( __( 'Die ausgewählten Änderungen sind sofort live; der Stand davor bleibt je Inhalt gesichert. Fortfahren?', 'bebuilder-seiten-import' ) ) . '>' . esc_html__( 'Ausgewählte Änderungen veröffentlichen', 'bebuilder-seiten-import' ) . '</button></p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+	}
+}
+
+/**
+ * Tabelle „Beiträge“ (ab 1.9.0): neue Beiträge und Portfolio-Einträge aus den Importdaten.
+ *
+ * @return int Anzahl der Einträge, die importiert werden müssen.
+ */
+function bsi_admin_beitraege() {
+	$liste = bsi_beitr_daten();
+	if ( ! $liste ) {
+		return 0;
+	}
+	$offen = 0;
+	echo '<h2>' . esc_html__( 'Beiträge und Portfolio', 'bebuilder-seiten-import' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Neue Einträge legt der Import als Entwurf an; veröffentlicht wird in WordPress. Veröffentlichte und bestehende Einträge erhalten einen Änderungsentwurf (Tabelle oben).', 'bebuilder-seiten-import' ) . '</p>';
+	bsi_admin_tabelle_auf( __( 'Beiträge und Portfolio', 'bebuilder-seiten-import' ) );
+	echo '<table class="widefat striped"><thead><tr><td class="manage-column column-cb check-column"><span class="screen-reader-text">' . esc_html__( 'Auswahl', 'bebuilder-seiten-import' ) . '</span></td><th>' . esc_html__( 'Titel', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Typ', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Zustand', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Aktionen', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
+	foreach ( $liste as $kennung => $b ) {
+		$kennung = (string) $kennung;
+		$titel   = is_array( $b ) && isset( $b['titel'] ) ? (string) $b['titel'] : $kennung;
+		if ( bsi_aend_zustaendig( 'beitrag', $kennung, $b ) ) {
+			$st      = bsi_aend_status( 'beitrag', $kennung, $b );
+			$zustand = $st['zustand'];
+			$post_id = $st['entwurf'] ? $st['entwurf'] : $st['ziel'];
+		} else {
+			$st      = bsi_beitr_status( $kennung, $b );
+			$zustand = $st['zustand'];
+			$post_id = $st['post_id'];
+		}
+		$offen += in_array( $zustand, array( 'aktuell', 'entwurf_bereit' ), true ) ? 0 : 1;
+		echo '<tr><th class="check-column"><input class="bsi-wahl" type="checkbox" name="bsi_beitraege[]" value="' . esc_attr( $kennung ) . '" aria-label="' . esc_attr( $titel ) . '"></th>';
+		echo '<td><strong>' . esc_html( $titel ) . '</strong></td><td>' . esc_html( is_array( $b ) && isset( $b['typ'] ) ? (string) $b['typ'] : '?' ) . '</td><td>' . bsi_admin_marke( $zustand ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- bsi_admin_marke escaped.
+		if ( $post_id ) {
+			echo implode( ' · ', array_filter( array( bsi_admin_bearbeiten_link( $post_id, __( 'Bearbeiten', 'bebuilder-seiten-import' ), $titel ), bsi_admin_vorschau_link( $post_id, $titel ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+		}
+		echo '</td></tr>';
+	}
+	echo '</tbody></table></div>';
+	return $offen;
 }
 
 /**
@@ -188,25 +329,30 @@ function bsi_admin_verarbeiten() {
 	if ( ! $daten ) {
 		$bericht['text'] = bsi_daten_pruefen();
 	} elseif ( in_array( $teile[0], array( 'plan_alle', 'plan_geaendert', 'plan_auswahl' ), true ) ) {
-		$ids = array_keys( $daten['seiten'] );
+		$ids  = array_map( 'strval', array_keys( $daten['seiten'] ) );
+		$bids = array_map( 'strval', array_keys( bsi_beitr_daten() ) );
 		if ( 'plan_geaendert' === $teile[0] ) {
-			$ids = array_values(
+			$ids  = array_values(
 				array_filter(
 					$ids,
 					function ( $id ) use ( $daten ) {
-						return 'aktuell' !== bsi_import_seite_status( $id, $daten )['zustand'];
+						return ! in_array( bsi_import_seite_status( $id, $daten )['zustand'], array( 'aktuell', 'entwurf_bereit' ), true );
 					}
 				)
 			);
+			$bids = array_values( array_filter( $bids, 'bsi_admin_beitrag_offen' ) );
 		} elseif ( 'plan_auswahl' === $teile[0] ) {
 			$gewaehlt = isset( $_POST['bsi_seiten'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['bsi_seiten'] ) ) : array();
 			$ids      = array_values( array_intersect( $ids, $gewaehlt ) );
+			$gewaehlt = isset( $_POST['bsi_beitraege'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['bsi_beitraege'] ) ) : array();
+			$bids     = array_values( array_intersect( $bids, $gewaehlt ) );
 		}
 		$bericht = array(
 			'art'      => 'plan',
 			'ok'       => true,
 			'ids'      => $ids,
-			'plan'     => bsi_import_plan( $ids, $optionen ),
+			'bids'     => $bids,
+			'plan'     => bsi_import_plan( $ids, $optionen, $bids ),
 			'optionen' => $optionen,
 			'geteilte' => $optionen['globale'] ? array_values(
 				array_filter(
@@ -219,12 +365,14 @@ function bsi_admin_verarbeiten() {
 			'behalten' => $optionen['globale'] && ! $optionen['ueberschreiben'] ? wp_list_pluck( wp_list_filter( bsi_import_geteilte_status(), array( 'zustand' => 'von_hand_geaendert' ) ), 'titel' ) : array(),
 		);
 	} elseif ( 'ausfuehren' === $teile[0] ) {
-		$ids = isset( $_POST['bsi_ids'] ) ? array_map( 'sanitize_key', explode( ',', sanitize_text_field( wp_unslash( $_POST['bsi_ids'] ) ) ) ) : array();
-		$ids = array_values( array_intersect( array_keys( $daten['seiten'] ), $ids ) );
+		$ids  = isset( $_POST['bsi_ids'] ) ? array_map( 'sanitize_key', explode( ',', sanitize_text_field( wp_unslash( $_POST['bsi_ids'] ) ) ) ) : array();
+		$ids  = array_values( array_intersect( array_map( 'strval', array_keys( $daten['seiten'] ) ), $ids ) );
+		$bids = isset( $_POST['bsi_bids'] ) ? array_map( 'sanitize_key', explode( ',', sanitize_text_field( wp_unslash( $_POST['bsi_bids'] ) ) ) ) : array();
+		$bids = array_values( array_intersect( array_map( 'strval', array_keys( bsi_beitr_daten() ) ), $bids ) );
 		if ( ! $backup ) {
 			$bericht['text'] = __( 'Erster Import: Bitte bestätigen, dass vorher ein Backup erstellt wurde.', 'bebuilder-seiten-import' );
 		} else {
-			$ergebnis = bsi_import_stapel( $ids, $optionen );
+			$ergebnis = bsi_import_stapel( $ids, $optionen, $bids );
 			$ok       = count(
 				array_filter(
 					$ergebnis['seiten'],
@@ -233,7 +381,7 @@ function bsi_admin_verarbeiten() {
 					}
 				)
 			);
-			bsi_import_protokolliere( 'Stapelimport (' . count( $ids ) . ' Seiten' . ( $optionen['globale'] ? ', geteilte Inhalte' : '' ) . ')', $ok, count( $ergebnis['seiten'] ) );
+			bsi_import_protokolliere( 'Stapelimport (' . count( $ids ) . ' Seiten' . ( $bids ? ', ' . count( $bids ) . ' Beiträge' : '' ) . ( $optionen['globale'] ? ', geteilte Inhalte' : '' ) . ')', $ok, count( $ergebnis['seiten'] ) );
 			$bericht = array(
 				'art'      => 'ergebnis',
 				'ok'       => $ergebnis['ok'],
@@ -271,6 +419,46 @@ function bsi_admin_verarbeiten() {
 		bsi_import_protokolliere( 'Zurückgesetzt #' . absint( $teile[1] ), '' === $fehler ? 1 : 0, 1 );
 		$bericht['ok']   = '' === $fehler;
 		$bericht['text'] = '' === $fehler ? __( 'Auf den Stand vor dem letzten Import zurückgesetzt (erneut klicken stellt den neueren Stand wieder her). Bitte den Beitrag einmal im BeBuilder öffnen und speichern, damit BeTheme die Styles neu erzeugt.', 'bebuilder-seiten-import' ) : $fehler;
+	} elseif ( 'veroeffentlichen' === $teile[0] || 'veroeffentlichen_auswahl' === $teile[0] ) {
+		$auswahl = 'veroeffentlichen' === $teile[0] && isset( $teile[2] ) ? array( $teile[1] . ':' . $teile[2] ) : ( isset( $_POST['bsi_aenderungen'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['bsi_aenderungen'] ) ) : array() );
+		if ( ! $backup ) {
+			$bericht['text'] = __( 'Erste Veröffentlichung: Bitte bestätigen, dass vorher ein Backup erstellt wurde.', 'bebuilder-seiten-import' );
+		} elseif ( ! $auswahl ) {
+			$bericht['text'] = __( 'Keine Änderung ausgewählt.', 'bebuilder-seiten-import' );
+		} else {
+			$zeilen = array();
+			foreach ( $auswahl as $eintrag ) {
+				$t       = explode( ':', (string) $eintrag, 2 );
+				$art     = isset( $t[0] ) && in_array( $t[0], array( 'seite', 'beitrag' ), true ) ? $t[0] : '';
+				$kennung = isset( $t[1] ) ? sanitize_key( $t[1] ) : '';
+				if ( '' === $art || '' === $kennung ) {
+					continue;
+				}
+				$erg            = bsi_aend_veroeffentlichen( $art, $kennung, $optionen );
+				$erg['art']     = $art;
+				$erg['page_id'] = $kennung;
+				$erg['aktion']  = 'veroeffentlichen';
+				$erg['titel']   = bsi_admin_titel( $art, $kennung );
+				$zeilen[]       = $erg;
+			}
+			$ok = count( wp_list_filter( $zeilen, array( 'ok' => true ) ) );
+			bsi_import_protokolliere( 'Änderungen veröffentlicht (' . implode( ', ', wp_list_pluck( $zeilen, 'page_id' ) ) . ')', $ok, count( $zeilen ) );
+			$bericht = array(
+				'art'      => 'ergebnis',
+				'ok'       => count( $zeilen ) === $ok,
+				'ergebnis' => array(
+					'ok'       => count( $zeilen ) === $ok,
+					'geteilte' => array(),
+					'seiten'   => $zeilen,
+				),
+				'optionen' => $optionen,
+			);
+		}
+	} elseif ( 'wiederherstellen' === $teile[0] && isset( $teile[1] ) ) {
+		$fehler = bsi_aend_wiederherstellen( absint( $teile[1] ) );
+		bsi_import_protokolliere( 'Vorherigen Stand wiederhergestellt #' . absint( $teile[1] ), '' === $fehler ? 1 : 0, 1 );
+		$bericht['ok']   = '' === $fehler;
+		$bericht['text'] = '' === $fehler ? __( 'Vorherigen Stand wiederhergestellt (erneut klicken stellt den neueren Stand wieder her). Die Daten weichen jetzt von WordPress ab; der nächste Import legt wieder einen Änderungsentwurf an.', 'bebuilder-seiten-import' ) : $fehler;
 	} elseif ( 'startseite' === $teile[0] && isset( $teile[1] ) ) {
 		$fehler          = bsi_import_startseite_setzen( sanitize_key( $teile[1] ) );
 		$bericht['ok']   = '' === $fehler;
@@ -443,6 +631,8 @@ function bsi_admin_seite() {
 		echo '<p><button class="button" name="bsi_aktion" value="geteilte_alle"' . bsi_admin_rueckfrage( __( 'Geteilte Inhalte wirken sofort auf allen Seiten, auch veröffentlichten. Fortfahren?', 'bebuilder-seiten-import' ) ) . '>' . esc_html( sprintf( /* translators: %d: Anzahl */ __( 'Alle %d geänderten geteilten Inhalte aktualisieren', 'bebuilder-seiten-import' ), $offen ) ) . '</button> <span class="description">' . esc_html__( 'Von Hand geänderte bleiben; sie lassen sich einzeln überschreiben.', 'bebuilder-seiten-import' ) . '</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
 	}
 
+	bsi_admin_aenderungen();
+
 	// Seiten.
 	echo '<h2>' . esc_html__( 'Seiten', 'bebuilder-seiten-import' ) . '</h2>';
 	echo '<p>' . ( 'publish' === bsi_import_zielstatus()
@@ -454,7 +644,7 @@ function bsi_admin_seite() {
 	$geaendert = 0;
 	foreach ( $daten['seiten'] as $page_id => $seite ) {
 		$st         = bsi_import_seite_status( $page_id, $daten );
-		$geaendert += 'aktuell' === $st['zustand'] ? 0 : 1;
+		$geaendert += in_array( $st['zustand'], array( 'aktuell', 'entwurf_bereit' ), true ) ? 0 : 1;
 		$pfad       = bsi_import_pfad( $seite );
 		echo '<tr><th class="check-column"><input class="bsi-wahl" type="checkbox" name="bsi_seiten[]" value="' . esc_attr( $page_id ) . '" aria-label="' . esc_attr( $seite['title'] ) . '"></th>';
 		echo '<td><strong>' . esc_html( $seite['title'] ) . '</strong></td><td><code>/' . esc_html( bsi_projekt( 'startseite' ) === $page_id ? '' : $pfad ) . '</code></td><td>' . bsi_admin_marke( $st['zustand'] ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- bsi_admin_marke escaped.
@@ -474,11 +664,12 @@ function bsi_admin_seite() {
 		echo '</td></tr>';
 	}
 	echo '</tbody></table></div>';
+	$geaendert += (int) bsi_admin_beitraege();
 
 	echo '<fieldset style="margin:1em 0"><legend class="screen-reader-text">' . esc_html__( 'Optionen', 'bebuilder-seiten-import' ) . '</legend>';
 	bsi_admin_optionen( array( 'globale' => $offen > 0 ) );
 	echo '</fieldset><div class="bsi-knopfreihe">';
-	echo '<button class="button" name="bsi_aktion" value="plan_alle">' . esc_html__( 'Alle Seiten mit diesen Optionen …', 'bebuilder-seiten-import' ) . '</button>';
+	echo '<button class="button" name="bsi_aktion" value="plan_alle">' . esc_html__( 'Alle Seiten und Beiträge mit diesen Optionen …', 'bebuilder-seiten-import' ) . '</button>';
 	echo '<button class="button" name="bsi_aktion" value="plan_geaendert"' . disabled( 0, $geaendert, false ) . '>' . esc_html( sprintf( /* translators: %d: Anzahl */ __( 'Nur Geänderte importieren (%d) …', 'bebuilder-seiten-import' ), $geaendert ) ) . '</button>';
 	echo '<button class="button" name="bsi_aktion" value="plan_auswahl">' . esc_html__( 'Auswahl importieren …', 'bebuilder-seiten-import' ) . '</button>';
 	echo '</div><p class="description">' . esc_html__( '„…“: Es folgt zuerst ein Trockenlauf; geschrieben wird erst nach „Ausführen“.', 'bebuilder-seiten-import' ) . '</p></form>';
@@ -558,7 +749,7 @@ function bsi_admin_bericht( $bericht, $ziel ) {
 		$schreiben = array_filter(
 			$bericht['plan'],
 			function ( $z ) {
-				return in_array( $z['aktion'], array( 'anlegen', 'aktualisieren' ), true );
+				return in_array( $z['aktion'], array( 'anlegen', 'aktualisieren', 'entwurf' ), true );
 			}
 		);
 		echo '<div class="notice notice-info" style="padding-bottom:1em"><h2>' . esc_html__( 'Trockenlauf – noch nichts geschrieben', 'bebuilder-seiten-import' ) . '</h2>';
@@ -580,13 +771,13 @@ function bsi_admin_bericht( $bericht, $ziel ) {
 		echo '</tbody></table></div>';
 		echo '<form method="post" action="' . $ziel . '" style="margin-top:1em">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
 		wp_nonce_field( 'bsi_import' );
-		echo '<input type="hidden" name="action" value="bsi_import"><input type="hidden" name="bsi_ids" value="' . esc_attr( implode( ',', $bericht['ids'] ) ) . '">';
+		echo '<input type="hidden" name="action" value="bsi_import"><input type="hidden" name="bsi_ids" value="' . esc_attr( implode( ',', $bericht['ids'] ) ) . '"><input type="hidden" name="bsi_bids" value="' . esc_attr( implode( ',', isset( $bericht['bids'] ) ? $bericht['bids'] : array() ) ) . '">';
 		bsi_admin_optionen( $bericht['optionen'], true );
 		if ( ! bsi_import_gab_import() ) {
 			echo '<label style="display:block;margin:.5em 0"><input type="checkbox" name="bsi_backup" value="1" required> ' . esc_html__( 'Backup ist erstellt (Pflicht vor dem ersten Import)', 'bebuilder-seiten-import' ) . '</label>';
 		}
 		$knopf = $schreiben
-			? sprintf( /* translators: %d: Anzahl */ __( 'Ausführen: %d Seite(n) schreiben', 'bebuilder-seiten-import' ), count( $schreiben ) )
+			? sprintf( /* translators: %d: Anzahl */ __( 'Ausführen: %d Eintrag/Einträge schreiben (veröffentlichte Inhalte nur als Änderungsentwurf)', 'bebuilder-seiten-import' ), count( $schreiben ) )
 			: __( 'Ausführen: nur geteilte Inhalte schreiben', 'bebuilder-seiten-import' );
 		echo '<button class="button button-primary" name="bsi_aktion" value="ausfuehren"' . disabled( ! $schreiben && ! $bericht['geteilte'], true, false ) . '>' . esc_html( $knopf ) . '</button> <a class="button-link" href="' . esc_url( admin_url( 'tools.php?page=bsi-seiten-import' ) ) . '">' . esc_html__( 'Abbrechen', 'bebuilder-seiten-import' ) . '</a></form></div>';
 		return;
@@ -603,16 +794,18 @@ function bsi_admin_bericht( $bericht, $ziel ) {
 	if ( ! empty( $e['seiten'] ) ) {
 		$daten     = bsi_gen_daten();
 		$vergangen = array(
-			'anlegen'       => __( 'angelegt', 'bebuilder-seiten-import' ),
-			'aktualisieren' => __( 'aktualisiert', 'bebuilder-seiten-import' ),
-			'unveraendert'  => __( 'unverändert', 'bebuilder-seiten-import' ),
-			'gesperrt'      => __( 'übersprungen (gesperrt)', 'bebuilder-seiten-import' ),
-			'fehler'        => __( 'Fehler', 'bebuilder-seiten-import' ),
+			'anlegen'          => __( 'angelegt', 'bebuilder-seiten-import' ),
+			'aktualisieren'    => __( 'aktualisiert', 'bebuilder-seiten-import' ),
+			'unveraendert'     => __( 'unverändert', 'bebuilder-seiten-import' ),
+			'gesperrt'         => __( 'übersprungen (gesperrt)', 'bebuilder-seiten-import' ),
+			'fehler'           => __( 'Fehler', 'bebuilder-seiten-import' ),
+			'entwurf'          => __( 'Änderungsentwurf geschrieben', 'bebuilder-seiten-import' ),
+			'veroeffentlichen' => __( 'veröffentlicht', 'bebuilder-seiten-import' ),
 		);
 		bsi_admin_tabelle_auf( __( 'Ergebnis', 'bebuilder-seiten-import' ) );
 		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Seite', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Ergebnis', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Meldungen', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
 		foreach ( $e['seiten'] as $s ) {
-			$titel = isset( $daten['seiten'][ $s['page_id'] ]['title'] ) ? $daten['seiten'][ $s['page_id'] ]['title'] : $s['page_id'];
+			$titel = isset( $s['titel'] ) && $s['titel'] !== $s['page_id'] ? $s['titel'] : ( isset( $daten['seiten'][ $s['page_id'] ]['title'] ) && ( ! isset( $s['art'] ) || 'seite' === $s['art'] ) ? $daten['seiten'][ $s['page_id'] ]['title'] : $s['page_id'] );
 			$links = ! empty( $s['post_id'] ) ? ' ' . bsi_admin_vorschau_link( $s['post_id'], $titel ) : '';
 			$text  = isset( $vergangen[ $s['aktion'] ] ) ? $vergangen[ $s['aktion'] ] : $s['aktion'];
 			echo '<tr><td>' . esc_html( $titel ) . $links . '</td><td>' . ( ! empty( $s['ok'] ) ? '✓ ' : '✗ ' ) . esc_html( ! empty( $s['ok'] ) || 'gesperrt' === $s['aktion'] ? $text : __( 'nicht importiert', 'bebuilder-seiten-import' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $links escaped.
