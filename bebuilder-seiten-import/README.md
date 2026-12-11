@@ -93,7 +93,7 @@ Zuständig sind Einträge mit `wp_id` sowie vom Import angelegte Seiten mit `auf
 
 ### Inhalte-Export (ab 1.9.0, Erweiterung des Aufbau-Exports)
 
-Je Eintrag zusätzlich `stand`, `slug`, `eltern`, `datum`, `inhalt`, `auszug`, `begriffe`, `bild` (Pfad), `seo` (Datenform) und `titel_roh`; exportiert werden Seiten, Beiträge, Portfolio-Einträge und Templates, auch ohne BeBuilder (`aufbau` dann `null`). Der Gesamtexport (`alle=1`) enthält dazu `medien` (Mediathek: ID, Pfad, Alt-Text, Typ, Titel, Maße), `menues` (Einträge mit Titel, Adresse, Eltern, Reihenfolge), `formulare` (Contact Form 7, nur Formular-Markup), `begriffe` (alle Begriffe der Beitrags- und Portfolio-Taxonomien) und `zusatz_css`. Schreibt nichts.
+Je Eintrag zusätzlich `stand`, `slug`, `eltern`, `datum`, `inhalt`, `auszug`, `begriffe`, `bild` (Pfad), `seo` (Datenform), `titel_roh`, ab 1.9.1 `kennung` (Kennung des Imports, sonst leer) und `entwurf_von` (Original-ID bei Änderungsentwürfen, sonst 0); exportiert werden Seiten, Beiträge, Portfolio-Einträge und Templates, auch ohne BeBuilder (`aufbau` dann `null`). Der Gesamtexport (`alle=1`) enthält dazu `medien` (Mediathek: ID, Pfad, Alt-Text, Typ, Titel, Maße), `menues` (Einträge mit Titel, Adresse, Eltern, Reihenfolge), `formulare` (Contact Form 7, nur Formular-Markup), `begriffe` (alle Begriffe der Beitrags- und Portfolio-Taxonomien) und `zusatz_css`. Schreibt nichts.
 
 ### Was das Plugin schreibt
 
@@ -149,3 +149,4 @@ Unter Werkzeuge → Seiten-Import, Abschnitt Bestandsanalyse: je Seite mit BeBui
 | 1.7.0 | 1 | ab 1.13.0 | Seiten-Schlüssel `sprache` und `uebersetzung_von` (Polylang: Sprache setzen, Übersetzungen verknüpfen, Elternseite je Sprache); Links mit einfachen Abfrageparametern |
 | 1.8.0 | 1 | ab 1.13.0 | Anmeldung auch aus einem Projekt-Plugin (Theme bleibt unverändert); Schlüssel `medien_basis` und `seo_plugin` (Yoast SEO); Aufbau-Export (nur lesend) |
 | 1.9.0 | 1 | ab 1.15.0 | Laufende Websites: nativer Aufbau (`aufbau`), Bestand (`wp_id`, `stand`), Beiträge und Portfolio (`beitraege`), Änderungsentwurf mit „Änderung veröffentlichen“ und „Vorherigen Stand wiederherstellen“, Inhalte-Export mit Stand, Mediathek, Menüs, Formularen, Begriffen, Zusatz-CSS |
+| 1.9.1 | 1 | ab 1.15.0 | Inhalte-Export mit `kennung` und `entwurf_von` (Abgleich ordnet Importe zu, überspringt Änderungsentwürfe); BeTheme-Bestätigung neben „Änderung veröffentlichen“; Generalprobe mit echtem WordPress und BeTheme |

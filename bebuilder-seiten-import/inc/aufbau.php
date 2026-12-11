@@ -115,6 +115,8 @@ function bsi_aufbau_daten( $post_id ) {
 		'bild'           => $bild ? (string) wp_parse_url( (string) wp_get_attachment_url( $bild ), PHP_URL_PATH ) : '',
 		'seo'            => bsi_aend_seo_lesen( $post->ID ),
 		'titel_roh'      => (string) $post->post_title,
+		'kennung'        => (string) get_post_meta( $post->ID, bsi_meta( in_array( $post->post_type, array( 'post', 'portfolio' ), true ) ? 'beitrag_id' : 'page_id' ), true ),
+		'entwurf_von'    => (int) get_post_meta( $post->ID, BSI_AENDERUNGSENTWURF, true ),
 	);
 }
 
