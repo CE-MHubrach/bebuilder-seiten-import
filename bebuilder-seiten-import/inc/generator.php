@@ -784,9 +784,9 @@ function bsi_gen_abschluss( $bericht ) {
 	}
 	foreach ( $bericht['items'] as $s ) {
 		$bericht['flat'][] = array_diff_key( $s, array( 'wraps' => 1 ) );
-		foreach ( $s['wraps'] as $w ) {
+		foreach ( ( isset( $s['wraps'] ) && is_array( $s['wraps'] ) ) ? $s['wraps'] : array() as $w ) {
 			$bericht['flat'][] = array_diff_key( $w, array( 'items' => 1 ) );
-			foreach ( $w['items'] as $it ) {
+			foreach ( ( isset( $w['items'] ) && is_array( $w['items'] ) ) ? $w['items'] : array() as $it ) {
 				$bericht['flat'][] = $it;
 			}
 		}
@@ -837,6 +837,9 @@ function bsi_gen_global( $eintrag_global, $specs, $uid = null ) {
  * @return array{items: array, flat: array, seo: string, fehler: string[], hinweise: string[], uebersprungen: string[]}
  */
 function bsi_gen_seite( $seite, $specs, $uid = null, $global_id = null ) {
+	if ( isset( $seite['aufbau'] ) ) {
+		return bsi_gen_aufbau( $seite );
+	}
 	$uid       = $uid ? $uid : bsi_gen_uid_erzeuger();
 	$bericht   = bsi_gen_bericht();
 	$sektionen = isset( $seite['sections'] ) && is_array( $seite['sections'] ) ? $seite['sections'] : array();
@@ -882,4 +885,235 @@ function bsi_gen_seite( $seite, $specs, $uid = null, $global_id = null ) {
 		$bericht['items'][] = bsi_gen_sektion( $spec, $felder, $uid, $bericht, $nr );
 	}
 	return bsi_gen_abschluss( $bericht );
+}
+
+/**
+ * Seite im nativen BeBuilder-Aufbau (Schlüssel „aufbau“, ab 1.9.0): Sektionen → Wraps → Elemente
+ * genau so, wie BeTheme sie speichert (Form des Aufbau-Exports). Der Generator prüft nur die
+ * Struktur und löst Medienverweise auf; alle übrigen Werte werden unverändert übernommen, damit
+ * ein unveränderter Aufbau byte-gleich gespeichert wird. Für Bestandsseiten einer laufenden
+ * Website und für neue Seiten, die aus vorhandenen Abschnitten zusammengesetzt werden.
+ *
+ * Medien: Ein Wert, der genau „medien:<kennung>“ lautet, wird durch die Adresse der übernommenen
+ * Mediendatei ersetzt (Rückruf bsi_gen_medien_rueckruf mit Form „aufbau“: absolute Adresse mit
+ * „#<Anhang-ID>“ wie im BeBuilder). Ohne übernommene Datei bleibt der Wert leer (Hinweis).
+ *
+ * @param array $seite Seiten-JSON mit „aufbau“.
+ * @return array Bericht wie bsi_gen_seite.
+ */
+function bsi_gen_aufbau( $seite ) {
+	$bericht = bsi_gen_bericht();
+	if ( isset( $seite['sections'] ) ) {
+		$bericht['fehler'][] = 'Seite mit „aufbau“ und „sections“: nur eines von beiden ist erlaubt.';
+		return bsi_gen_abschluss( $bericht );
+	}
+	$aufbau = $seite['aufbau'];
+	bsi_gen_aufbau_pruefen( $aufbau, $bericht );
+	if ( $bericht['fehler'] ) {
+		return bsi_gen_abschluss( $bericht );
+	}
+	$aufbau = bsi_gen_aufbau_medien( $aufbau, $bericht );
+	if ( $bericht['fehler'] ) {
+		return bsi_gen_abschluss( $bericht );
+	}
+	$gen             = bsi_gen_aufbau_bericht( $aufbau );
+	$gen['hinweise'] = $bericht['hinweise'];
+	return $gen;
+}
+
+/**
+ * Ist der Aufbau eine einzelne Sektion statt einer Liste? BeTheme speichert Mega-Menü-Templates
+ * so (Objekt mit uid und wraps); der Aufbau bleibt dann unverändert ein Objekt.
+ *
+ * @param mixed $aufbau Aufbau.
+ * @return bool
+ */
+function bsi_gen_aufbau_einzeln( $aufbau ) {
+	return is_array( $aufbau ) && isset( $aufbau['uid'] ) && array_key_exists( 'wraps', $aufbau );
+}
+
+/**
+ * Sektionen eines Aufbaus als Liste (einzelne Sektion eingepackt).
+ *
+ * @param array $aufbau Aufbau.
+ * @return array
+ */
+function bsi_gen_aufbau_sektionen( $aufbau ) {
+	return bsi_gen_aufbau_einzeln( $aufbau ) ? array( $aufbau ) : $aufbau;
+}
+
+/**
+ * Prüft die Struktur eines nativen Aufbaus (ohne Werte zu ändern). Verschachtelte Wraps
+ * (Element mit eigenen „items“) werden mitgeprüft.
+ *
+ * @param mixed $aufbau  Aufbau.
+ * @param array $bericht Bericht, per Referenz.
+ */
+function bsi_gen_aufbau_pruefen( $aufbau, &$bericht ) {
+	$liste = function ( $wert ) {
+		return is_array( $wert ) && ( array() === $wert || array_keys( $wert ) === range( 0, count( $wert ) - 1 ) );
+	};
+	if ( ! is_array( $aufbau ) || array() === $aufbau || ( ! $liste( $aufbau ) && ! bsi_gen_aufbau_einzeln( $aufbau ) ) ) {
+		$bericht['fehler'][] = 'aufbau: nicht leere Liste von Sektionen erwartet.';
+		return;
+	}
+	$uids  = array();
+	$uid   = function ( $wert, $ort ) use ( &$uids, &$bericht ) {
+		if ( ! is_string( $wert ) || ! preg_match( '/^[a-z0-9]{1,32}$/', $wert ) ) {
+			$bericht['fehler'][] = "{$ort}: uid fehlt oder ungültig (a-z, 0-9).";
+			return;
+		}
+		if ( isset( $uids[ $wert ] ) ) {
+			$bericht['fehler'][] = "{$ort}: uid {$wert} doppelt (je Seite eindeutig).";
+		}
+		$uids[ $wert ] = true;
+	};
+	$items = function ( $liste_items, $ort ) use ( &$items, $uid, $liste, &$bericht ) {
+		if ( ! $liste( $liste_items ) ) {
+			$bericht['fehler'][] = "{$ort}: items muss eine Liste sein.";
+			return;
+		}
+		foreach ( $liste_items as $i => $item ) {
+			$iort = "{$ort}, Element " . ( $i + 1 );
+			if ( ! is_array( $item ) ) {
+				$bericht['fehler'][] = "{$iort}: Objekt erwartet.";
+				continue;
+			}
+			$uid( isset( $item['uid'] ) ? $item['uid'] : null, $iort );
+			if ( isset( $item['type'] ) && ( ! is_string( $item['type'] ) || ! preg_match( '/^[a-z0-9_]{0,40}$/', $item['type'] ) ) ) {
+				$bericht['fehler'][] = "{$iort}: type ungültig.";
+			}
+			if ( isset( $item['items'] ) ) {
+				$items( $item['items'], $iort );
+			}
+		}
+	};
+	foreach ( bsi_gen_aufbau_sektionen( $aufbau ) as $s => $sektion ) {
+		$ort = 'Sektion ' . ( $s + 1 );
+		if ( ! is_array( $sektion ) ) {
+			$bericht['fehler'][] = "{$ort}: Objekt erwartet.";
+			continue;
+		}
+		$uid( isset( $sektion['uid'] ) ? $sektion['uid'] : null, $ort );
+		$wraps = isset( $sektion['wraps'] ) ? $sektion['wraps'] : array();
+		if ( ! $liste( $wraps ) ) {
+			$bericht['fehler'][] = "{$ort}: wraps muss eine Liste sein.";
+			continue;
+		}
+		foreach ( $wraps as $w => $wrap ) {
+			$wort = "{$ort}, Wrap " . ( $w + 1 );
+			if ( ! is_array( $wrap ) ) {
+				$bericht['fehler'][] = "{$wort}: Objekt erwartet.";
+				continue;
+			}
+			$uid( isset( $wrap['uid'] ) ? $wrap['uid'] : null, $wort );
+			$items( isset( $wrap['items'] ) ? $wrap['items'] : array(), $wort );
+		}
+	}
+	array_walk_recursive(
+		$aufbau,
+		function ( $wert ) use ( &$bericht ) {
+			if ( is_string( $wert ) && ( false !== strpos( $wert, "\0" ) || ( function_exists( 'mb_check_encoding' ) && ! mb_check_encoding( $wert, 'UTF-8' ) ) ) ) {
+				$bericht['fehler'][] = 'aufbau: Wert mit Nullbyte oder ungültigem UTF-8.';
+			}
+		}
+	);
+	$bericht['fehler'] = array_values( array_unique( $bericht['fehler'] ) );
+}
+
+/**
+ * Ersetzt Medienverweise „medien:<kennung>“ in einem Aufbau.
+ *
+ * @param array $aufbau  Aufbau.
+ * @param array $bericht Bericht, per Referenz.
+ * @return array
+ */
+function bsi_gen_aufbau_medien( $aufbau, &$bericht ) {
+	$rueckruf = bsi_gen_medien_rueckruf();
+	array_walk_recursive(
+		$aufbau,
+		function ( &$wert ) use ( $rueckruf, &$bericht ) {
+			if ( ! is_string( $wert ) || 0 !== strpos( $wert, 'medien:' ) ) {
+				return;
+			}
+			$kennung = bsi_gen_medium( $wert );
+			if ( '' === $kennung ) {
+				return;
+			}
+			if ( '!' === $kennung ) {
+				$bericht['fehler'][] = "aufbau: {$wert}: Medium nicht in der Projektkonfiguration (medien).";
+				return;
+			}
+			if ( ! $rueckruf ) {
+				return;
+			}
+			$neu = (string) call_user_func( $rueckruf, $kennung, 'aufbau' );
+			if ( '' === $neu ) {
+				$bericht['hinweise'][] = "aufbau: Medium {$kennung} noch nicht in der Mediathek (Geteilte Inhalte); Wert bleibt leer.";
+			}
+			$wert = $neu;
+		}
+	);
+	return $aufbau;
+}
+
+/**
+ * Bericht (items, flat, seo) zu einem fertigen Aufbau, ohne Prüfung. Die flache Liste für
+ * Mfn_Helper::preparePostUpdate enthält Sektionen, Wraps, verschachtelte Wraps und Elemente.
+ * Der SEO-Text entsteht mit BeTheme selbst (Mfn_Builder_Admin::rankMath), wenn verfügbar,
+ * sonst aus Überschriften und Texten.
+ *
+ * @param array $aufbau Aufbau.
+ * @return array
+ */
+function bsi_gen_aufbau_bericht( $aufbau ) {
+	$bericht          = bsi_gen_bericht();
+	$bericht['items'] = $aufbau;
+	$sektionen        = bsi_gen_aufbau_sektionen( $aufbau );
+	$flach            = function ( $items ) use ( &$flach, &$bericht ) {
+		foreach ( is_array( $items ) ? $items : array() as $item ) {
+			if ( ! is_array( $item ) ) {
+				continue;
+			}
+			$bericht['flat'][] = array_diff_key( $item, array( 'items' => 1 ) );
+			if ( isset( $item['items'] ) ) {
+				$flach( $item['items'] );
+			}
+		}
+	};
+	foreach ( $sektionen as $sektion ) {
+		if ( ! is_array( $sektion ) ) {
+			continue;
+		}
+		$bericht['flat'][] = array_diff_key( $sektion, array( 'wraps' => 1 ) );
+		foreach ( ( isset( $sektion['wraps'] ) && is_array( $sektion['wraps'] ) ) ? $sektion['wraps'] : array() as $wrap ) {
+			if ( ! is_array( $wrap ) ) {
+				continue;
+			}
+			$bericht['flat'][] = array_diff_key( $wrap, array( 'items' => 1 ) );
+			$flach( isset( $wrap['items'] ) ? $wrap['items'] : array() );
+		}
+	}
+	$text = '';
+	if ( class_exists( 'Mfn_Builder_Admin' ) && method_exists( 'Mfn_Builder_Admin', 'rankMath' ) ) {
+		try {
+			$admin = new Mfn_Builder_Admin( true );
+			$text  = (string) $admin->rankMath( false, $sektionen );
+		} catch ( Throwable $e ) {
+			$text = '';
+		}
+	} else {
+		foreach ( $bericht['flat'] as $item ) {
+			$attr = isset( $item['attr'] ) && is_array( $item['attr'] ) ? $item['attr'] : array();
+			if ( isset( $item['type'], $attr['title'], $attr['header_tag'] ) && 'heading' === $item['type'] && is_string( $attr['title'] ) ) {
+				$tag   = preg_replace( '/[^a-z0-9]/', '', (string) $attr['header_tag'] );
+				$text .= "\n<{$tag}>" . $attr['title'] . "</{$tag}>";
+			} elseif ( isset( $attr['content'] ) && is_string( $attr['content'] ) ) {
+				$text .= "\n" . $attr['content'];
+			}
+		}
+	}
+	// Weiche Trennzeichen (U+00AD) wie im Generator entfernen (Keyword-Erkennung).
+	$bericht['seo'] = str_replace( "\u{00AD}", '', $text );
+	return $bericht;
 }

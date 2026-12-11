@@ -9,7 +9,8 @@
  * Werkzeuge → Seiten-Import (inc/admin.php). Nur für Administratoren
  * (manage_options), mit Nonce; vor dem ersten Import Bestätigung des Backups.
  * Schreibt nur Entwürfe; veröffentlichte Seiten nur mit Projektschlüssel
- * seitenstatus = publish (bsi_import_zielstatus). Ablauf: erst ein
+ * seitenstatus = publish (bsi_import_zielstatus). Ab 1.9.0 gehen bestehende (wp_id)
+ * und veröffentlichte Seiten mit „aufbau“ an inc/aenderung.php (Änderungsentwurf). Ablauf: erst ein
  * Durchlauf ohne Schreiben (Generatorfehler, Entwurf,
  * Elternseite, BeBuilder-Änderung), erst danach werden Global Sections,
  * Formulare und die Seite geschrieben. Bestehende Global Sections und
@@ -190,16 +191,22 @@ function bsi_import_finde( $post_type, $schluessel, $wert ) {
  * @return bool
  */
 function bsi_import_gab_import() {
-	$ids = get_posts(
-		array(
-			'post_type'      => 'page',
-			'post_status'    => 'any',
-			'posts_per_page' => 1,
-			'fields'         => 'ids',
-			'meta_key'       => bsi_meta( 'page_id' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- einmaliger Admin-Aufruf.
-		)
-	);
-	return (bool) $ids;
+	// Ab 1.9.0 zählen auch Änderungsentwürfe, veröffentlichte Änderungen und importierte Beiträge.
+	foreach ( array( 'page_id', 'stand', 'entwurf_von', 'beitrag_id' ) as $schluessel ) {
+		$ids = get_posts(
+			array(
+				'post_type'      => 'page_id' === $schluessel ? 'page' : 'any',
+				'post_status'    => 'any',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'meta_key'       => bsi_meta( $schluessel ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- einmaliger Admin-Aufruf.
+			)
+		);
+		if ( $ids ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -772,6 +779,11 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 	$version = bsi_import_betheme_version();
 	$seite   = $daten['seiten'][ $page_id ];
 
+	// Ab 1.9.0: bestehende (wp_id) oder veröffentlichte Seiten mit „aufbau“ nur über einen Änderungsentwurf.
+	if ( bsi_aend_zustaendig( 'seite', (string) $page_id, $seite ) ) {
+		return bsi_aend_entwurf( 'seite', (string) $page_id, $optionen );
+	}
+
 	// 1. Durchlauf ohne Schreiben.
 	$gen = bsi_import_vorpruefung( $seite, $daten );
 	foreach ( $gen['uebersprungen'] as $u ) {
@@ -882,6 +894,10 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 	}
 	bsi_import_seitenoptionen( $post_id, $seite, $optionen, $erg );
 	bsi_sprache_setzen( $page_id, $post_id, $daten, $erg );
+	if ( isset( $seite['aufbau'] ) ) {
+		// Grundlage für spätere Änderungen, sobald die Seite veröffentlicht ist (Änderungsentwurf).
+		update_post_meta( $post_id, bsi_meta( 'stand' ), bsi_aend_stand( $post_id ) );
+	}
 	update_post_meta(
 		$post_id,
 		bsi_meta( 'import' ),
@@ -938,8 +954,8 @@ function bsi_import_status_setzen( $post_id, &$erg ) {
  */
 function bsi_import_benutzte_specs( $seite, $daten ) {
 	$benutzt = array();
-	foreach ( $seite['sections'] as $s ) {
-		if ( isset( $daten['specs'][ $s['template'] ] ) ) {
+	foreach ( ( isset( $seite['sections'] ) && is_array( $seite['sections'] ) ) ? $seite['sections'] : array() as $s ) {
+		if ( isset( $s['template'], $daten['specs'][ $s['template'] ] ) ) {
 			$benutzt[ $s['template'] ] = $daten['specs'][ $s['template'] ]['spec_version'];
 		}
 	}
@@ -1055,6 +1071,25 @@ function bsi_import_vorpruefung( $seite, $daten ) {
  * @return array{post_id: int, wp_status: string, zustand: string, hat_vorher: bool}
  */
 function bsi_import_seite_status( $page_id, $daten ) {
+	$seite = isset( $daten['seiten'][ $page_id ] ) ? $daten['seiten'][ $page_id ] : array();
+	if ( bsi_aend_zustaendig( 'seite', (string) $page_id, $seite ) ) {
+		$st    = bsi_aend_status( 'seite', (string) $page_id, $seite );
+		$karte = array(
+			'aktuell'          => 'aktuell',
+			'bereit'           => 'daten_geaendert',
+			'bereit_direkt'    => 'daten_geaendert',
+			'entwurf_veraltet' => 'daten_geaendert',
+			'entwurf_von_hand' => 'von_hand_geaendert',
+			'entwurf_bereit'   => 'entwurf_bereit',
+			'live_geaendert'   => 'live_geaendert',
+		);
+		return array(
+			'post_id'    => $st['ziel'],
+			'wp_status'  => $st['ziel'] ? (string) get_post_status( $st['ziel'] ) : '',
+			'zustand'    => isset( $karte[ $st['zustand'] ] ) ? $karte[ $st['zustand'] ] : 'fehler',
+			'hat_vorher' => false,
+		);
+	}
 	$post_id = bsi_import_finde_seite( $page_id );
 	if ( ! $post_id ) {
 		return array(
@@ -1102,23 +1137,30 @@ function bsi_import_reihenfolge( $ids, $daten ) {
 }
 
 /**
- * Trockenlauf: was würde ein Stapelimport je Seite tun? Schreibt nichts.
+ * Trockenlauf: was würde ein Stapelimport je Seite und Beitrag tun? Schreibt nichts.
  *
- * Aktionen: anlegen, aktualisieren, unveraendert, gesperrt, fehler.
+ * Aktionen: anlegen, aktualisieren, entwurf (Änderungsentwurf anlegen/aktualisieren, ab 1.9.0),
+ * unveraendert, gesperrt, fehler.
  *
- * @param string[] $ids      Kennungen.
+ * @param string[] $ids      Kennungen der Seiten.
  * @param array    $optionen ueberschreiben, globale, version_ok.
- * @return array<int, array{page_id: string, titel: string, pfad: string, aktion: string, grund: string, post_id: int}>
+ * @param string[] $bids     Kennungen der Beiträge (ab 1.9.0).
+ * @return array<int, array{art: string, page_id: string, titel: string, pfad: string, aktion: string, grund: string, post_id: int}>
  */
-function bsi_import_plan( $ids, $optionen ) {
+function bsi_import_plan( $ids, $optionen, $bids = array() ) {
 	$daten = bsi_gen_daten();
 	$plan  = array();
 	$neu   = array();
 	foreach ( bsi_import_reihenfolge( $ids, $daten ) as $page_id ) {
-		$seite  = $daten['seiten'][ $page_id ];
+		$seite = $daten['seiten'][ $page_id ];
+		if ( bsi_aend_zustaendig( 'seite', (string) $page_id, $seite ) ) {
+			$plan[] = bsi_aend_plan_zeile( 'seite', (string) $page_id, $seite, $optionen );
+			continue;
+		}
 		$pfad   = bsi_import_pfad( $seite );
 		$status = bsi_import_seite_status( $page_id, $daten );
 		$zeile  = array(
+			'art'     => 'seite',
 			'page_id' => $page_id,
 			'titel'   => (string) $seite['title'],
 			'pfad'    => '/' . ( bsi_projekt( 'startseite' ) === $page_id ? '' : $pfad ),
@@ -1157,18 +1199,55 @@ function bsi_import_plan( $ids, $optionen ) {
 		}
 		$plan[] = $zeile;
 	}
+	$beitraege = bsi_beitr_daten();
+	foreach ( $bids as $kennung ) {
+		if ( ! isset( $beitraege[ $kennung ] ) ) {
+			continue;
+		}
+		$b = $beitraege[ $kennung ];
+		if ( bsi_aend_zustaendig( 'beitrag', (string) $kennung, $b ) ) {
+			$plan[] = bsi_aend_plan_zeile( 'beitrag', (string) $kennung, $b, $optionen );
+			continue;
+		}
+		$st    = bsi_beitr_status( (string) $kennung, $b );
+		$karte = array(
+			'neu'                => 'anlegen',
+			'aktuell'            => 'unveraendert',
+			'daten_geaendert'    => 'aktualisieren',
+			'von_hand_geaendert' => empty( $optionen['ueberschreiben'] ) ? 'gesperrt' : 'aktualisieren',
+		);
+		$zeile = array(
+			'art'     => 'beitrag',
+			'page_id' => (string) $kennung,
+			'titel'   => is_array( $b ) && isset( $b['titel'] ) ? (string) $b['titel'] : (string) $kennung,
+			'pfad'    => ( is_array( $b ) && isset( $b['typ'] ) ? $b['typ'] : '?' ) . ': ' . ( is_array( $b ) && isset( $b['slug'] ) ? $b['slug'] : '' ),
+			'aktion'  => $karte[ $st['zustand'] ],
+			'grund'   => 'von_hand_geaendert' === $st['zustand'] ? ( empty( $optionen['ueberschreiben'] ) ? 'im Entwurf von Hand geändert (nur mit „Überschreiben“)' : 'überschreibt Änderungen im Entwurf' ) : '',
+			'post_id' => $st['post_id'],
+		);
+		if ( in_array( $zeile['aktion'], array( 'anlegen', 'aktualisieren' ), true ) ) {
+			$p = bsi_beitr_pruefe( (string) $kennung, $b );
+			if ( $p['fehler'] ) {
+				$zeile['aktion'] = 'fehler';
+				$zeile['grund']  = implode( '; ', array_slice( $p['fehler'], 0, 3 ) );
+			}
+		}
+		$plan[] = $zeile;
+	}
 	return $plan;
 }
 
 /**
- * Stapelimport: geteilte Inhalte (falls gewählt) zuerst, dann Seiten in Plan-Reihenfolge.
- * Gesperrte, fehlerhafte und unveränderte Seiten werden übersprungen.
+ * Stapelimport: geteilte Inhalte (falls gewählt) zuerst, dann Seiten in Plan-Reihenfolge, dann Beiträge.
+ * Gesperrte, fehlerhafte und unveränderte Einträge werden übersprungen. Bestehende und veröffentlichte
+ * Inhalte erhalten nur einen Änderungsentwurf; veröffentlicht wird nie im Stapel.
  *
- * @param string[] $ids      Kennungen.
+ * @param string[] $ids      Kennungen der Seiten.
  * @param array    $optionen ueberschreiben, globale, version_ok.
+ * @param string[] $bids     Kennungen der Beiträge (ab 1.9.0).
  * @return array{ok: bool, geteilte: array, seiten: array}
  */
-function bsi_import_stapel( $ids, $optionen ) {
+function bsi_import_stapel( $ids, $optionen, $bids = array() ) {
 	$ergebnis = array(
 		'ok'       => true,
 		'geteilte' => array(),
@@ -1186,21 +1265,24 @@ function bsi_import_stapel( $ids, $optionen ) {
 		);
 		return $ergebnis;
 	}
-	$plan = bsi_import_plan( $ids, $optionen );
+	$plan = bsi_import_plan( $ids, $optionen, $bids );
 	if ( ! empty( $optionen['globale'] ) ) {
 		$ergebnis['geteilte'] = bsi_import_geteilte_aktualisieren( null, ! empty( $optionen['ueberschreiben'] ) );
 	}
 	$seitenoptionen            = $optionen;
 	$seitenoptionen['globale'] = false; // geteilte Inhalte sind oben bereits geschrieben.
+	$daten_seiten              = bsi_gen_daten()['seiten'] ?? array();
 	foreach ( $plan as $zeile ) {
-		if ( ! in_array( $zeile['aktion'], array( 'anlegen', 'aktualisieren' ), true ) ) {
+		if ( ! in_array( $zeile['aktion'], array( 'anlegen', 'aktualisieren', 'entwurf' ), true ) ) {
 			$zusatz = array( 'hinweise' => array() );
-			if ( 'unveraendert' === $zeile['aktion'] && $zeile['post_id'] ) {
+			if ( 'unveraendert' === $zeile['aktion'] && $zeile['post_id'] && 'seite' === $zeile['art'] && ! bsi_aend_zustaendig( 'seite', (string) $zeile['page_id'], $daten_seiten[ $zeile['page_id'] ] ?? array() ) ) {
 				// Auch unveränderte Seiten veröffentlichen und Startseite/404 festlegen.
 				bsi_import_status_setzen( $zeile['post_id'], $zusatz );
 				bsi_import_sonderseiten( $zeile['page_id'], $zeile['post_id'], $zusatz );
 			}
 			$ergebnis['seiten'][] = array(
+				'art'       => $zeile['art'],
+				'titel'     => $zeile['titel'],
 				'page_id'   => $zeile['page_id'],
 				'aktion'    => $zeile['aktion'],
 				'meldungen' => '' !== $zeile['grund'] ? array( $zeile['grund'] ) : array(),
@@ -1213,7 +1295,9 @@ function bsi_import_stapel( $ids, $optionen ) {
 			}
 			continue;
 		}
-		$erg                  = bsi_import_ausfuehren( $zeile['page_id'], $seitenoptionen );
+		$erg                  = 'beitrag' === $zeile['art'] ? bsi_beitr_schreiben( (string) $zeile['page_id'], $seitenoptionen ) : bsi_import_ausfuehren( $zeile['page_id'], $seitenoptionen );
+		$erg['art']           = $zeile['art'];
+		$erg['titel']         = $zeile['titel'];
 		$erg['page_id']       = $zeile['page_id'];
 		$erg['aktion']        = $zeile['aktion'];
 		$ergebnis['seiten'][] = $erg;

@@ -3,7 +3,7 @@
  * Plugin Name:       BeBuilder Seiten-Import
  * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
  * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert ein Child-Theme oder Projekt-Plugin über den Filter bsi_projekt.
- * Version:           1.8.0
+ * Version:           1.9.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Website-Produktionssystem
@@ -22,13 +22,16 @@
  * Aufbau: inc/generator.php (Spec + Seitenfelder → BeBuilder-Array, ohne
  * Datenbank), inc/import.php (Schreiben wie BeTheme, Stapel, Status,
  * Zurücksetzen, Protokoll), inc/einstellungen.php (Grundeinstellungen),
- * inc/bestand.php (Bestandsanalyse, nur lesend), inc/aufbau.php (Aufbau-Export, nur
- * lesend), inc/admin.php (Werkzeuge → Seiten-Import).
+ * inc/bestand.php (Bestandsanalyse, nur lesend), inc/aufbau.php (Aufbau- und Inhalte-Export,
+ * nur lesend), inc/aenderung.php (Änderungsentwürfe für bestehende und veröffentlichte Inhalte),
+ * inc/beitraege.php (Beiträge und Portfolio-Einträge mit HTML-Inhalt), inc/admin.php
+ * (Werkzeuge → Seiten-Import).
  *
  * Projektkonfiguration (Filter bsi_projekt, Array):
  *   name             Anzeigename des Projekts.
  *   version          Version der Projektdaten (z. B. Child-Theme-Version).
- *   daten            Importdaten: specs, seiten, globale, formulare, quellen_sha256.
+ *   daten            Importdaten: specs, seiten, globale, formulare, beitraege (ab 1.9.0),
+ *                    quellen_sha256.
  *   praefix          CSS-Präfix der Projektklassen (Standard „bsi“).
  *   meta_praefix     Präfix der Post-Meta-Schlüssel (Standard „_bsi“).
  *   platzhalter_bild Markup für Bildplatzhalter (optional).
@@ -49,7 +52,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BSI_VERSION', '1.8.0' );
+define( 'BSI_VERSION', '1.9.0' );
 /** Hauptdatei (für plugin_basename). */
 define( 'BSI_DATEI', __FILE__ );
 /** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */
@@ -88,8 +91,10 @@ function bsi_projekt( $schluessel = null, $standard = null ) {
  */
 function bsi_daten_pruefen() {
 	$daten = bsi_projekt( 'daten' );
-	if ( ! is_array( $daten ) || empty( $daten['seiten'] ) || empty( $daten['specs'] ) ) {
-		return 'Kein Projekt registriert oder Importdaten fehlen (Filter bsi_projekt, Schlüssel daten).';
+	// Ab 1.9.0 dürfen specs leer sein (Seiten mit „aufbau“) und seiten leer, wenn beitraege Einträge hat.
+	if ( ! is_array( $daten ) || ! isset( $daten['seiten'], $daten['specs'] ) || ! is_array( $daten['seiten'] ) || ! is_array( $daten['specs'] )
+		|| ( empty( $daten['seiten'] ) && empty( $daten['beitraege'] ) ) || ( isset( $daten['beitraege'] ) && ! is_array( $daten['beitraege'] ) ) ) {
+		return 'Kein Projekt registriert oder Importdaten fehlen (Filter bsi_projekt, Schlüssel daten mit seiten, specs und optional beitraege).';
 	}
 	if ( ! isset( $daten['format'] ) || BSI_DATENFORMAT !== (int) $daten['format'] ) {
 		return sprintf( 'Importdaten im Format %s, dieses Plugin erwartet Format %d. Importdaten mit dem passenden tools/baue_importdaten.py neu bauen oder Plugin aktualisieren (README.md, Schnittstelle).', isset( $daten['format'] ) ? (string) $daten['format'] : 'unbekannt', BSI_DATENFORMAT );
@@ -126,6 +131,30 @@ function bsi_versionskennung() {
 	return (string) bsi_projekt( 'version', '' ) . '/' . BSI_VERSION;
 }
 
+/** Meta-Schlüssel an Änderungsentwürfen (ab 1.9.0), unabhängig vom Projektpräfix: Post-ID des Originals. */
+define( 'BSI_AENDERUNGSENTWURF', '_bsi_aenderungsentwurf' );
+
+/**
+ * Ein Änderungsentwurf bleibt ein Entwurf, auch wenn er im Editor, im BeBuilder (Ajax) oder per REST
+ * veröffentlicht werden soll: Veröffentlicht wird nur über „Änderung veröffentlichen“ (Werkzeuge →
+ * Seiten-Import), das den Entwurf auf das Original überträgt. Läuft in allen Anfragen, prüft aber nur
+ * beim Speichern eines bestehenden Beitrags mit einem Live-Status. Keine Ausgabe im Frontend.
+ *
+ * @param array $daten   Bereinigte Beitragsdaten.
+ * @param array $postarr Übergebene Daten.
+ * @return array
+ */
+function bsi_entwurf_bleibt_entwurf( $daten, $postarr ) {
+	if ( empty( $postarr['ID'] ) || ! isset( $daten['post_status'] ) || ! in_array( $daten['post_status'], array( 'publish', 'future', 'private', 'pending' ), true ) ) {
+		return $daten;
+	}
+	if ( '' !== (string) get_post_meta( (int) $postarr['ID'], BSI_AENDERUNGSENTWURF, true ) ) {
+		$daten['post_status'] = 'draft';
+	}
+	return $daten;
+}
+add_filter( 'wp_insert_post_data', 'bsi_entwurf_bleibt_entwurf', 10, 2 );
+
 // Nur in der Verwaltung laden (inkl. admin-post.php), nicht im Frontend und nicht bei admin-ajax.php (z. B. Heartbeat).
 if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() ) ) {
 	require_once __DIR__ . '/inc/generator.php';
@@ -135,5 +164,7 @@ if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() 
 	require_once __DIR__ . '/inc/medien.php';
 	require_once __DIR__ . '/inc/bestand.php';
 	require_once __DIR__ . '/inc/aufbau.php';
+	require_once __DIR__ . '/inc/aenderung.php';
+	require_once __DIR__ . '/inc/beitraege.php';
 	require_once __DIR__ . '/inc/admin.php';
 }

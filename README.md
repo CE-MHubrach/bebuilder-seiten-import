@@ -15,6 +15,8 @@ WordPress-Plugin für BeTheme (BeBuilder): erzeugt Seiten aus Komponenten-Spezif
 
 Projektwerte gehören nicht in dieses Repository: Das Child-Theme oder ein Projekt-Plugin (ab 1.8.0, Theme bleibt unverändert) meldet sie über den Filter `bsi_projekt` an.
 
+Ab 1.9.0 auch für laufende Websites: Inhalte-Export aus WordPress → Daten im Projekt-Repository (nativer Aufbau, Beiträge) → Import als Änderungsentwurf → „Änderung veröffentlichen“. Ablauf und Schnittstelle in [`bebuilder-seiten-import/README.md`](bebuilder-seiten-import/README.md).
+
 ## Aufbau
 
 | Pfad | Inhalt |
