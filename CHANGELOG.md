@@ -2,6 +2,10 @@
 
 Format je Version: `## <version> – <Datum>`; die CI verlangt einen Eintrag zur Version in `BSI_VERSION`. Die Spalte „Skill“ der Versionstabelle in `bebuilder-seiten-import/README.md` nennt die passende Skill-Version.
 
+## 1.9.2 – 11.12.2026
+- Vorschau eines Änderungsentwurfs: Der Entwurf erhält im Frontend zusätzlich die Body-Klasse des Originals (`page-id-<ID>` bei Seiten, `postid-<ID>` sonst) und `bsi-aenderungsentwurf`. Zusatz-CSS, das per Seiten-ID auf das Original zielt (z. B. statisches CSS des Themes), griff in der Vorschau bisher nicht; die Vorschau sah dann anders aus als die veröffentlichte Seite. Nur in der Vorschau (`is_preview()`), nur bei Änderungsentwürfen und nur für Benutzer, die den Entwurf bearbeiten dürfen; veröffentlichte Seiten bleiben unverändert. Der Filter liegt in der Hauptdatei, weil `inc/` nur in der Verwaltung geladen wird.
+- Getestet in einer lokalen Wegwerf-Instanz mit echtem WordPress 7.2, BeTheme 29.0.6.1 und Yoast SEO 28.9 (Datenbanksicherung einer laufenden Website): vier Änderungsentwürfe, davon zwei Seiten mit ID-bezogenem Zusatz-CSS; Vorschau und veröffentlichte Seite bei 1440 und 390 px gleich (bis auf Ladezeitpunkt von Bildern), vorher bei zwei Seiten deutlich abweichend. Frontend aller 29 öffentlichen Adressen nach Veröffentlichen gleich wie ohne Entwurf; keine PHP-Hinweise aus dem Plugin.
+
 ## 1.9.1 – 11.12.2026
 - Inhalte-Export: je Eintrag `kennung` (Kennung des Imports, leer bei Inhalten, die nicht vom Import stammen) und `entwurf_von` (ID des Originals bei Änderungsentwürfen, sonst 0). Damit ordnet ein Abgleich vom Import angelegte Entwürfe ihrer Datei zu und überspringt Änderungsentwürfe, statt sie als neue Einträge anzulegen.
 - Oberfläche „Änderungen an veröffentlichten Inhalten“: Bei abweichender BeTheme-Version steht die Bestätigung „Abweichende BeTheme-Version bewusst verwenden“ jetzt über der Tabelle, vor den Knöpfen „Änderung veröffentlichen“ (vorher nur weiter unten bei den Importoptionen; ohne sie scheiterte das Veröffentlichen). Ergebnis eines gescheiterten Veröffentlichens heißt „nicht veröffentlicht“ statt „nicht importiert“.
