@@ -505,7 +505,7 @@ function bsi_aend_status( $art, $kennung, $eintrag ) {
 	$erg['entwurf']      = $entwurf;
 	if ( ! $erg['unterschiede'] ) {
 		$erg['zustand'] = 'aktuell';
-		$erg['grund']   = $entwurf ? 'Änderungsentwurf ist überflüssig (wird beim nächsten Import gelöscht).' : '';
+		$erg['grund']   = $entwurf ? 'Änderungsentwurf ist überflüssig; „Auswahl importieren …“ mit diesem Eintrag (oder „Alle Seiten und Beiträge …“) löscht ihn.' : '';
 		return $erg;
 	}
 	$erlaubt = array_filter( array( isset( $eintrag['stand'] ) ? (string) $eintrag['stand'] : '', (string) get_post_meta( $ziel, bsi_meta( 'stand' ), true ) ) );
@@ -1032,6 +1032,7 @@ function bsi_aend_plan_zeile( $art, $kennung, $eintrag, $optionen ) {
 	switch ( $st['zustand'] ) {
 		case 'aktuell':
 			$zeile['aktion'] = $st['entwurf'] ? 'entwurf' : 'unveraendert';
+			$zeile['grund']  = $st['entwurf'] ? 'Website entspricht den Daten: überflüssigen Änderungsentwurf löschen.' : $zeile['grund'];
 			break;
 		case 'bereit':
 			$zeile['aktion'] = 'entwurf';
