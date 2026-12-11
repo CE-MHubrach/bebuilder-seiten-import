@@ -3,7 +3,7 @@
  * Plugin Name:       BeBuilder Seiten-Import
  * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
  * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert ein Child-Theme oder Projekt-Plugin über den Filter bsi_projekt.
- * Version:           1.9.1
+ * Version:           1.9.2
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Website-Produktionssystem
@@ -52,7 +52,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BSI_VERSION', '1.9.1' );
+define( 'BSI_VERSION', '1.9.2' );
 /** Hauptdatei (für plugin_basename). */
 define( 'BSI_DATEI', __FILE__ );
 /** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */
@@ -154,6 +154,37 @@ function bsi_entwurf_bleibt_entwurf( $daten, $postarr ) {
 	return $daten;
 }
 add_filter( 'wp_insert_post_data', 'bsi_entwurf_bleibt_entwurf', 10, 2 );
+
+/**
+ * Vorschau eines Änderungsentwurfs: Body-Klassen des Originals ergänzen.
+ *
+ * Der Entwurf ist ein eigener Beitrag mit eigener ID. Zusatz-CSS, das mit `page-id-<ID>` bzw.
+ * `postid-<ID>` auf das Original zielt, griffe in der Vorschau sonst nicht, und die Vorschau sähe
+ * anders aus als die veröffentlichte Seite. Nur in der Vorschau eines Änderungsentwurfs für
+ * Benutzer, die ihn bearbeiten dürfen; veröffentlichte Seiten bleiben unberührt. Läuft im Frontend,
+ * daher hier und nicht in inc/aenderung.php (nur in der Verwaltung geladen).
+ *
+ * @param string[] $klassen Body-Klassen.
+ * @return string[]
+ */
+function bsi_entwurf_vorschau_klassen( $klassen ) {
+	if ( ! is_preview() || ! is_singular() ) {
+		return $klassen;
+	}
+	$id       = (int) get_queried_object_id();
+	$original = (int) get_post_meta( $id, BSI_AENDERUNGSENTWURF, true );
+	if ( $original <= 0 || ! current_user_can( 'edit_post', $id ) ) {
+		return $klassen;
+	}
+	$post = get_post( $original );
+	if ( ! $post ) {
+		return $klassen;
+	}
+	$klassen[] = 'page' === $post->post_type ? 'page-id-' . $original : 'postid-' . $original;
+	$klassen[] = 'bsi-aenderungsentwurf';
+	return array_values( array_unique( $klassen ) );
+}
+add_filter( 'body_class', 'bsi_entwurf_vorschau_klassen' );
 
 // Nur in der Verwaltung laden (inkl. admin-post.php), nicht im Frontend und nicht bei admin-ajax.php (z. B. Heartbeat).
 if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() ) ) {
