@@ -354,13 +354,13 @@ function bsi_dg_veroeffentlichen( $auswahl ) {
 		}
 		if ( $erg['ok'] && $dg ) {
 			$dg['veroeffentlicht'][] = array(
-				'typ'       => $z['typ'],
-				'art'       => $z['art'],
-				'kennung'   => $z['kennung'],
-				'titel'     => $z['titel'],
-				'post_id'   => (int) $z['ziel'],
-				'stand'     => bsi_aend_stand( (int) $z['ziel'] ),
-				'zurueck'   => false,
+				'typ'     => $z['typ'],
+				'art'     => $z['art'],
+				'kennung' => $z['kennung'],
+				'titel'   => $z['titel'],
+				'post_id' => (int) $z['ziel'],
+				'stand'   => bsi_aend_stand( (int) $z['ziel'] ),
+				'zurueck' => false,
 			);
 		}
 		$erg['art']     = $z['art'];
@@ -584,8 +584,8 @@ function bsi_dg_bereich( $ziel ) {
 		bsi_admin_tabelle_auf( __( 'Bereit zum Veröffentlichen', 'bebuilder-seiten-import' ) );
 		echo '<table class="widefat striped"><thead><tr><td class="manage-column column-cb check-column"><span class="screen-reader-text">' . esc_html__( 'Veröffentlichen', 'bebuilder-seiten-import' ) . '</span></td><th>' . esc_html__( 'Inhalt', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Art', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Geändert', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Prüfen', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
 		foreach ( $freigabe as $z ) {
-			$typ    = (string) get_post_type( $z['ziel'] );
-			$links  = array();
+			$typ   = (string) get_post_type( $z['ziel'] );
+			$links = array();
 			if ( 'template' !== $typ ) {
 				$links[] = bsi_admin_vorschau_link( $z['post_id'], $z['titel'] );
 			}

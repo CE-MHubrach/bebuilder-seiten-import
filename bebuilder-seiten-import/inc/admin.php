@@ -300,7 +300,7 @@ function bsi_admin_beitraege() {
 	if ( ! $liste ) {
 		return 0;
 	}
-	$offen = 0;
+	$offen  = 0;
 	$zeilen = array();
 	foreach ( $liste as $kennung => $b ) {
 		$kennung = (string) $kennung;
@@ -319,7 +319,8 @@ function bsi_admin_beitraege() {
 	echo '<table class="widefat striped"><thead><tr><td class="manage-column column-cb check-column"><span class="screen-reader-text">' . esc_html__( 'Auswahl', 'bebuilder-seiten-import' ) . '</span></td><th>' . esc_html__( 'Titel', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Typ', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Zustand', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Aktionen', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
 	foreach ( $zeilen as $zeile ) {
 		list( $kennung, $b, $zustand, $post_id ) = $zeile;
-		$titel = is_array( $b ) && isset( $b['titel'] ) ? (string) $b['titel'] : $kennung;
+
+		$titel  = is_array( $b ) && isset( $b['titel'] ) ? (string) $b['titel'] : $kennung;
 		$offen += in_array( $zustand, array( 'aktuell', 'entwurf_bereit' ), true ) ? 0 : 1;
 		echo '<tr><th class="check-column"><input class="bsi-wahl" type="checkbox" name="bsi_beitraege[]" value="' . esc_attr( $kennung ) . '" aria-label="' . esc_attr( $titel ) . '"></th>';
 		echo '<td><strong>' . esc_html( $titel ) . '</strong></td><td>' . esc_html( is_array( $b ) && isset( $b['typ'] ) ? (string) $b['typ'] : '?' ) . '</td><td>' . bsi_admin_marke( $zustand ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- bsi_admin_marke escaped.
@@ -744,6 +745,7 @@ function bsi_admin_seite() {
 	}
 	foreach ( bsi_admin_sortiert( $zeilen, fn( $z ) => $z[2]['zustand'] ) as $zeile ) {
 		list( $page_id, $seite, $st ) = $zeile;
+
 		$geaendert += in_array( $st['zustand'], array( 'aktuell', 'entwurf_bereit' ), true ) ? 0 : 1;
 		$pfad       = bsi_import_pfad( $seite );
 		echo '<tr><th class="check-column"><input class="bsi-wahl" type="checkbox" name="bsi_seiten[]" value="' . esc_attr( $page_id ) . '" aria-label="' . esc_attr( $seite['title'] ) . '"></th>';
@@ -882,7 +884,7 @@ function bsi_admin_bericht( $bericht, $ziel ) {
 		echo '<button class="button button-primary" name="bsi_aktion" value="ausfuehren"' . disabled( ! $schreiben && ! $bericht['geteilte'], true, false ) . '>' . esc_html( $knopf ) . '</button> <a class="button-link" href="' . esc_url( admin_url( 'tools.php?page=bsi-seiten-import' ) ) . '">' . esc_html__( 'Abbrechen', 'bebuilder-seiten-import' ) . '</a></form></div>';
 		return;
 	}
-	$e = $bericht['ergebnis'];
+	$e        = $bericht['ergebnis'];
 	$aktionen = array_unique( wp_list_pluck( $e['seiten'], 'aktion' ) );
 	$was      = array( 'veroeffentlichen' ) === array_values( $aktionen ) ? __( 'Veröffentlichen', 'bebuilder-seiten-import' ) : ( array( 'zurueck' ) === array_values( $aktionen ) ? __( 'Rückgängig', 'bebuilder-seiten-import' ) : __( 'Import', 'bebuilder-seiten-import' ) );
 	/* translators: %s: Import, Veröffentlichen oder Rückgängig */
