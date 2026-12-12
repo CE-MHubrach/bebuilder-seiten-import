@@ -762,8 +762,8 @@ function bsi_dg_rueckgaengig() {
 		if ( ! empty( $v['zurueck'] ) ) {
 			continue;
 		}
-		$id     = (int) $v['post_id'];
-		$stand  = bsi_aend_stand( $id );
+		$id      = (int) $v['post_id'];
+		$stand   = bsi_aend_stand( $id );
 		$fehler  = '';
 		$text    = '';
 		$hinweis = '';
@@ -832,6 +832,7 @@ function bsi_dg_rueckgaengig() {
  *
  * @param int        $id       Post-ID der Seite.
  * @param array|null $optionen Gesicherte Werte (show_on_front, page_on_front, error404_page).
+ * @param string     $hinweis  Ausgabe: was zurückgestellt wurde.
  * @return bool true, wenn die Seite danach weder Start- noch 404-Seite ist.
  */
 function bsi_dg_sonderseite_zurueck( $id, $optionen, &$hinweis = '' ) {
