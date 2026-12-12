@@ -1228,7 +1228,13 @@ function bsi_import_plan( $ids, $optionen, $bids = array() ) {
 			}
 		}
 		if ( 'anlegen' === $zeile['aktion'] ) {
-			$neu[] = $page_id;
+			$fremd = bsi_import_adresse_fremd_meldung( 'page', bsi_import_url_pfad( $pfad ), 0 );
+			if ( '' !== $fremd ) {
+				$zeile['aktion'] = 'gesperrt';
+				$zeile['grund']  = $fremd . ' Nicht angelegt; den Slug in den Daten ändern.';
+			} else {
+				$neu[] = $page_id;
+			}
 		}
 		$plan[] = $zeile;
 	}
@@ -1265,9 +1271,72 @@ function bsi_import_plan( $ids, $optionen, $bids = array() ) {
 				$zeile['grund']  = implode( '; ', array_slice( $p['fehler'], 0, 3 ) );
 			}
 		}
+		if ( 'anlegen' === $zeile['aktion'] && is_array( $b ) && 'post' === ( isset( $b['typ'] ) ? $b['typ'] : '' ) && ! empty( $b['slug'] ) ) {
+			$struktur = (string) get_option( 'permalink_structure' );
+			$rest     = str_replace( '%postname%', '', $struktur );
+			if ( '' !== $struktur && false !== strpos( $struktur, '%postname%' ) && false === strpos( $rest, '%' ) ) {
+				$fremd = bsi_import_adresse_fremd_meldung( 'post', bsi_import_url_pfad( str_replace( '%postname%', sanitize_title( (string) $b['slug'] ), $struktur ) ), 0 );
+				if ( '' !== $fremd ) {
+					$zeile['aktion'] = 'gesperrt';
+					$zeile['grund']  = $fremd . ' Nicht angelegt; den Slug in den Daten ändern.';
+				}
+			}
+		}
 		$plan[] = $zeile;
 	}
 	return $plan;
+}
+
+/**
+ * URL-Pfad einer Adresse unterhalb der Website (mit Unterverzeichnis der Installation).
+ *
+ * @param string $pfad Pfad relativ zur Startseite, z. B. „leistungen/it-sicherheit“.
+ * @return string
+ */
+function bsi_import_url_pfad( $pfad ) {
+	return (string) wp_parse_url( home_url( '/' . trim( (string) $pfad, '/' ) . '/' ), PHP_URL_PATH );
+}
+
+/**
+ * Belegt ein veröffentlichter Eintrag eines anderen Beitragstyps diese Adresse? WordPress löst dann nur
+ * einen der beiden auf (bei /%postname%/ verdeckt schon ein Seitenentwurf einen gleichnamigen Beitrag).
+ * Anhänge zählen nicht (sie haben eigene Adressen).
+ *
+ * @param string $typ       Beitragstyp des eigenen Eintrags.
+ * @param string $url_pfad  URL-Pfad der eigenen Adresse.
+ * @param int    $eigene_id Eigene Post-ID oder 0.
+ * @return string Leer oder Meldung mit dem belegenden Eintrag.
+ */
+function bsi_import_adresse_fremd_meldung( $typ, $url_pfad, $eigene_id ) {
+	$ziel = trim( (string) $url_pfad, '/' );
+	if ( '' === $ziel || '' === (string) get_option( 'permalink_structure' ) || ! function_exists( 'get_post_types' ) ) {
+		return '';
+	}
+	$teile = explode( '/', $ziel );
+	$typen = array_values( array_diff( get_post_types( array( 'public' => true ) ), array( $typ, 'attachment' ) ) );
+	if ( ! $typen ) {
+		return '';
+	}
+	$kandidaten = get_posts(
+		array(
+			'post_type'        => $typen,
+			'name'             => sanitize_title( end( $teile ) ),
+			'post_status'      => 'publish',
+			'posts_per_page'   => 5,
+			'fields'           => 'ids',
+			'suppress_filters' => true,
+		)
+	);
+	foreach ( $kandidaten as $id ) {
+		if ( (int) $id === (int) $eigene_id ) {
+			continue;
+		}
+		if ( trim( (string) wp_parse_url( (string) get_permalink( $id ), PHP_URL_PATH ), '/' ) === $ziel ) {
+			$objekt = get_post_type_object( (string) get_post_type( $id ) );
+			return sprintf( 'Adresse „/%1$s/“ gehört schon zu „%2$s“ (%3$s).', $ziel, get_the_title( $id ), $objekt && isset( $objekt->labels->singular_name ) ? $objekt->labels->singular_name : (string) get_post_type( $id ) );
+		}
+	}
+	return '';
 }
 
 /**

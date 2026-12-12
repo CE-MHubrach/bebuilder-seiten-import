@@ -217,12 +217,43 @@ function bsi_dg_hindernisse() {
 	foreach ( bsi_import_geteilte_status() as $o ) {
 		if ( 'von_hand_geaendert' === $o['zustand'] ) {
 			$liste[] = array(
-				'titel' => (string) $o['titel'],
-				'grund' => __( 'Geteilter Inhalt (Global Section, Formular oder Header/Footer) von Hand geändert', 'bebuilder-seiten-import' ),
+				'titel'   => (string) $o['titel'],
+				/* translators: %s: Art des geteilten Inhalts */
+				'grund'   => sprintf( __( '%s von Hand geändert (wirkt auf alle Seiten)', 'bebuilder-seiten-import' ), bsi_dg_geteilt_art( $o ) ),
+				'geteilt' => $o['typ'] . ':' . $o['kennung'],
 			);
 		}
 	}
 	return $liste;
+}
+
+/**
+ * Übernimmt die Handänderung an einem geteilten Inhalt als neuen Stand: setzt nur die Prüfsummen des
+ * Plugins, ändert keinen Inhalt. Ohne Durchgang erlaubt, damit eine Handänderung den Start nicht auf
+ * Dauer sperrt. Die Projektdaten sind danach über den Inhalte-Export abzugleichen.
+ *
+ * @param string $typ     formular, global oder layout.
+ * @param string $kennung Kennung aus den Daten.
+ * @return string Leer bei Erfolg, sonst Grund.
+ */
+function bsi_dg_geteilt_behalten( $typ, $kennung ) {
+	foreach ( bsi_import_geteilte_status() as $o ) {
+		if ( $o['typ'] !== $typ || (string) $o['kennung'] !== (string) $kennung ) {
+			continue;
+		}
+		if ( 'von_hand_geaendert' !== $o['zustand'] || ! $o['post_id'] ) {
+			return __( 'Dieser Inhalt ist nicht (mehr) von Hand geändert.', 'bebuilder-seiten-import' );
+		}
+		if ( 'formular' === $typ ) {
+			update_post_meta( $o['post_id'], bsi_meta( 'import_form_hash' ), md5( (string) get_post_meta( $o['post_id'], '_form', true ) ) );
+			update_post_meta( $o['post_id'], bsi_meta( 'import_formular_hash' ), bsi_import_formular_stand( $o['post_id'] ) );
+		} else {
+			update_post_meta( $o['post_id'], bsi_meta( 'import_items_hash' ), bsi_import_items_hash( $o['post_id'] ) );
+		}
+		bsi_import_protokolliere( 'Handänderung als Stand übernommen: ' . $o['titel'] . ' (' . $typ . ' ' . $kennung . ')', 1, 1 );
+		return '';
+	}
+	return __( 'Geteilter Inhalt nicht gefunden.', 'bebuilder-seiten-import' );
 }
 
 /**
@@ -374,6 +405,10 @@ function bsi_dg_adresse_belegt( $post_id ) {
 	}
 	$name  = (string) $post->post_name;
 	$hilfe = __( 'Den belegenden Eintrag umbenennen oder löschen oder den Slug in den Daten ändern.', 'bebuilder-seiten-import' );
+	$fremd = bsi_dg_fremd_belegt_entwurf( $post );
+	if ( '' !== $fremd ) {
+		return $fremd . ' ' . $hilfe;
+	}
 	// Gleicher Typ (bei Seiten: gleiche Elternseite): WordPress würde „-2“ anhängen.
 	if ( function_exists( 'wp_unique_post_slug' ) && wp_unique_post_slug( $name, $post->ID, 'publish', $post->post_type, (int) $post->post_parent ) !== $name ) {
 		$gleich = get_posts(
@@ -387,20 +422,33 @@ function bsi_dg_adresse_belegt( $post_id ) {
 			)
 		);
 		$gleich = array_values( array_diff( array_map( 'intval', $gleich ), array( (int) $post->ID ) ) );
-		/* translators: 1: Slug, 2: Titel des belegenden Eintrags */
-		return sprintf( __( 'Adresse „%1$s“ ist schon belegt durch „%2$s“.', 'bebuilder-seiten-import' ), $name, $gleich ? get_the_title( $gleich[0] ) : '?' ) . ' ' . $hilfe;
-	}
-	// Anderer Typ unter derselben Adresse (z. B. Beitrag neben gleichnamiger Seite bei /%postname%/).
-	if ( function_exists( 'get_sample_permalink' ) && function_exists( 'url_to_postid' ) ) {
-		$muster = get_sample_permalink( $post->ID );
-		$url    = is_array( $muster ) && isset( $muster[0] ) ? str_replace( array( '%pagename%', '%postname%' ), $name, (string) $muster[0] ) : '';
-		$andere = '' !== $url && false === strpos( $url, '?' ) ? (int) url_to_postid( $url ) : 0;
-		if ( $andere && (int) $post->ID !== $andere && 'publish' === get_post_status( $andere ) ) {
-			/* translators: 1: Adresse, 2: Titel, 3: Beitragstyp */
-			return sprintf( __( 'Adresse „%1$s“ gehört schon zu „%2$s“ (%3$s).', 'bebuilder-seiten-import' ), (string) wp_parse_url( $url, PHP_URL_PATH ), get_the_title( $andere ), bsi_dg_typ_name( $andere ) ) . ' ' . $hilfe;
+		if ( $gleich ) {
+			/* translators: 1: Slug, 2: Titel des belegenden Eintrags */
+			return sprintf( __( 'Adresse „%1$s“ ist schon belegt durch „%2$s“.', 'bebuilder-seiten-import' ), $name, get_the_title( $gleich[0] ) ) . ' ' . $hilfe;
 		}
+		/* translators: %s: Slug */
+		return sprintf( __( 'Adresse „%s“ ist in WordPress reserviert (z. B. für Feeds oder Archive). Den Slug in den Daten ändern.', 'bebuilder-seiten-import' ), $name );
 	}
 	return '';
+}
+
+/**
+ * Anderer Beitragstyp unter derselben Adresse wie ein Entwurf (z. B. Beitrag neben gleichnamiger Seite
+ * bei /%postname%/).
+ *
+ * @param WP_Post $post Entwurf.
+ * @return string Leer oder Meldung ohne Handlungshinweis.
+ */
+function bsi_dg_fremd_belegt_entwurf( $post ) {
+	if ( ! function_exists( 'get_sample_permalink' ) ) {
+		return '';
+	}
+	$muster = get_sample_permalink( $post->ID );
+	$url    = is_array( $muster ) && isset( $muster[0] ) ? str_replace( array( '%pagename%', '%postname%' ), (string) $post->post_name, (string) $muster[0] ) : '';
+	if ( '' === $url || false !== strpos( $url, '?' ) ) {
+		return '';
+	}
+	return bsi_import_adresse_fremd_meldung( (string) $post->post_type, (string) wp_parse_url( $url, PHP_URL_PATH ), (int) $post->ID );
 }
 
 /**
@@ -716,8 +764,9 @@ function bsi_dg_rueckgaengig() {
 		}
 		$id     = (int) $v['post_id'];
 		$stand  = bsi_aend_stand( $id );
-		$fehler = '';
-		$text   = '';
+		$fehler  = '';
+		$text    = '';
+		$hinweis = '';
 		if ( 'aenderung' === $v['typ'] && '' !== (string) $v['stand_vor'] && $stand === (string) $v['stand_vor'] ) {
 			$text = __( 'Bereits auf dem Stand davor.', 'bebuilder-seiten-import' );
 		} elseif ( 'neu' === $v['typ'] && 'draft' === get_post_status( $id ) ) {
@@ -730,8 +779,8 @@ function bsi_dg_rueckgaengig() {
 			}
 			$fehler = bsi_aend_wiederherstellen( $id );
 			$text   = __( 'Vorheriger Stand wiederhergestellt.', 'bebuilder-seiten-import' );
-		} elseif ( 'page' === get_post_type( $id ) && ( (int) get_option( 'page_on_front' ) === $id || (string) bsi_import_option_404_wert() === (string) $id ) && ! bsi_dg_sonderseite_zurueck( $id, isset( $v['optionen'] ) ? $v['optionen'] : null ) ) {
-			$fehler = __( 'War schon vor dem Durchgang als Start- oder 404-Seite eingestellt; bleibt veröffentlicht.', 'bebuilder-seiten-import' );
+		} elseif ( 'page' === get_post_type( $id ) && ( (int) get_option( 'page_on_front' ) === $id || (string) bsi_import_option_404_wert() === (string) $id ) && ! bsi_dg_sonderseite_zurueck( $id, isset( $v['optionen'] ) ? $v['optionen'] : null, $hinweis ) ) {
+			$fehler = isset( $v['optionen'] ) ? __( 'War schon vor dem Durchgang als Start- oder 404-Seite eingestellt; bleibt veröffentlicht.', 'bebuilder-seiten-import' ) : __( 'Ist als Start- oder 404-Seite eingestellt (vorherige Einstellung nicht gesichert); bleibt veröffentlicht.', 'bebuilder-seiten-import' );
 		} elseif ( get_posts(
 			array(
 				'post_type'      => (string) get_post_type( $id ),
@@ -762,7 +811,7 @@ function bsi_dg_rueckgaengig() {
 			'titel'     => $v['titel'],
 			'aktion'    => 'zurueck',
 			'ok'        => '' === $fehler,
-			'meldungen' => array( '' === $fehler ? $text : $fehler ),
+			'meldungen' => array( '' === $fehler ? trim( $text . ' ' . $hinweis ) : $fehler ),
 			'hinweise'  => array(),
 			'post_id'   => $id,
 		);
@@ -785,25 +834,30 @@ function bsi_dg_rueckgaengig() {
  * @param array|null $optionen Gesicherte Werte (show_on_front, page_on_front, error404_page).
  * @return bool true, wenn die Seite danach weder Start- noch 404-Seite ist.
  */
-function bsi_dg_sonderseite_zurueck( $id, $optionen ) {
+function bsi_dg_sonderseite_zurueck( $id, $optionen, &$hinweis = '' ) {
 	if ( ! is_array( $optionen ) ) {
 		return false;
 	}
-	if ( (int) get_option( 'page_on_front' ) === (int) $id ) {
-		if ( (int) $optionen['page_on_front'] === (int) $id ) {
-			return false;
-		}
+	$start   = (int) get_option( 'page_on_front' ) === (int) $id;
+	$f404    = (string) bsi_import_option_404_wert() === (string) $id;
+	$betheme = get_option( 'betheme' );
+	// Erst prüfen, dann schreiben: nichts halb zurückstellen.
+	if ( ( $start && (int) $optionen['page_on_front'] === (int) $id ) || ( $f404 && ( (string) $optionen['error404_page'] === (string) $id || ! is_array( $betheme ) ) ) ) {
+		return false;
+	}
+	$teile = array();
+	if ( $start ) {
 		update_option( 'page_on_front', (int) $optionen['page_on_front'] );
 		update_option( 'show_on_front', '' !== $optionen['show_on_front'] ? $optionen['show_on_front'] : 'posts' );
+		$teile[] = __( 'Startseite', 'bebuilder-seiten-import' );
 	}
-	if ( (string) bsi_import_option_404_wert() === (string) $id ) {
-		$betheme = get_option( 'betheme' );
-		if ( (string) $optionen['error404_page'] === (string) $id || ! is_array( $betheme ) ) {
-			return false;
-		}
+	if ( $f404 ) {
 		$betheme['error404-page'] = (string) $optionen['error404_page'];
 		update_option( 'betheme', $betheme );
+		$teile[] = __( '404-Seite', 'bebuilder-seiten-import' );
 	}
+	/* translators: %s: Startseite und/oder 404-Seite */
+	$hinweis = $teile ? sprintf( __( 'Einstellung %s auf den Stand vor dem Durchgang zurückgestellt.', 'bebuilder-seiten-import' ), implode( ' und ', $teile ) ) : '';
 	return true;
 }
 
@@ -922,10 +976,21 @@ function bsi_dg_bereich( $ziel ) {
 		$hindernisse = bsi_dg_hindernisse();
 		if ( $hindernisse ) {
 			echo '<div class="notice notice-error inline"><p><strong>' . esc_html__( 'Erst abgleichen: In WordPress wurde seit dem letzten Abgleich von Hand geändert.', 'bebuilder-seiten-import' ) . '</strong></p><ul>';
+			$geteilt_da = false;
 			foreach ( $hindernisse as $h ) {
-				echo '<li>' . esc_html( $h['titel'] . ': ' . $h['grund'] ) . '</li>';
+				echo '<li>' . esc_html( $h['titel'] . ': ' . $h['grund'] );
+				if ( ! empty( $h['geteilt'] ) ) {
+					$geteilt_da = true;
+					bsi_dg_formular( $ziel );
+					echo ' <button class="button button-small" name="bsi_aktion" value="' . esc_attr( 'geteilt_behalten:' . $h['geteilt'] ) . '">' . esc_html__( 'Handänderung als Stand übernehmen', 'bebuilder-seiten-import' ) . '</button></form>';
+				}
+				echo '</li>';
 			}
-			echo '</ul><p><a class="button button-primary" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export herunterladen', 'bebuilder-seiten-import' ) . '</a> ' . esc_html__( 'und abgleichen lassen; danach mit den neuen Projektdaten starten.', 'bebuilder-seiten-import' ) . '</p></div>';
+			echo '</ul><p><a class="button button-primary" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export herunterladen', 'bebuilder-seiten-import' ) . '</a> ' . esc_html__( 'und abgleichen lassen; danach mit den neuen Projektdaten starten.', 'bebuilder-seiten-import' ) . '</p>';
+			if ( $geteilt_da ) {
+				echo '<p class="description">' . esc_html__( 'Geteilte Inhalte (Formulare, Global Sections, Header/Footer): Nach dem Abgleich – oder wenn die Handänderung bleiben soll – „Handänderung als Stand übernehmen“. Das ändert keinen Inhalt; ein späterer Import mit abweichenden Projektdaten würde sie überschreiben, daher vorher den Inhalte-Export abgleichen.', 'bebuilder-seiten-import' ) . '</p>';
+			}
+			echo '</div>';
 		} else {
 			echo '<p>' . esc_html__( 'Prüft, ob WordPress den Projektdaten entspricht, und merkt sich die Bestätigungen für diesen Durchgang.', 'bebuilder-seiten-import' ) . '</p>';
 			bsi_dg_formular( $ziel );
