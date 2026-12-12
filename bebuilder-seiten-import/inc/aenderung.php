@@ -920,7 +920,8 @@ function bsi_aend_wiederherstellen( $post_id ) {
 	if ( $gen && ! empty( $gen['fehler'] ) ) {
 		return 'Gesicherter Aufbau ist ungültig: ' . implode( '; ', array_slice( $gen['fehler'], 0, 3 ) );
 	}
-	$jetzt = get_post( $post_id );
+	$jetzt       = get_post( $post_id );
+	$items_jetzt = bsi_import_dekodiere( get_post_meta( $post_id, 'mfn-page-items', true ) );
 	bsi_aend_vorher_sichern( $post_id );
 	$neue_sicherung = get_post_meta( $post_id, bsi_meta( 'bestand_vorher' ), true );
 	update_post_meta( $post_id, bsi_meta( 'bestand_vorher' ), wp_slash( $vorher ) );
@@ -952,7 +953,8 @@ function bsi_aend_wiederherstellen( $post_id ) {
 					)
 				)
 			);
-			return 'Rücklesen des Aufbaus fehlgeschlagen; nichts geändert.';
+			$zurueck = is_array( $items_jetzt ) && bsi_import_schreibe( $post_id, bsi_gen_aufbau_bericht( $items_jetzt ), $erg );
+			return $zurueck ? 'Rücklesen des Aufbaus fehlgeschlagen; der Stand davor ist wieder geschrieben, die Sicherung bleibt.' : 'Rücklesen des Aufbaus fehlgeschlagen; Titel und Inhalt sind zurückgesetzt, der Aufbau ist möglicherweise teilweise geschrieben. Die Sicherung bleibt; bitte erneut wiederherstellen.';
 		}
 	}
 	update_post_meta( $post_id, bsi_meta( 'bestand_vorher' ), wp_slash( $neue_sicherung ) );

@@ -466,7 +466,7 @@ function bsi_admin_verarbeiten() {
 		$bids = isset( $_POST['bsi_bids'] ) ? array_map( 'sanitize_key', explode( ',', sanitize_text_field( wp_unslash( $_POST['bsi_bids'] ) ) ) ) : array();
 		$bids = array_values( array_intersect( array_map( 'strval', array_keys( bsi_beitr_daten() ) ), $bids ) );
 		if ( ! $backup ) {
-			$bericht['text'] = __( 'Erster Import: Bitte bestätigen, dass vorher ein Backup erstellt wurde.', 'bebuilder-seiten-import' );
+			$bericht['text'] = __( 'Bitte bestätigen, dass vorher ein Backup erstellt wurde (Durchgang starten).', 'bebuilder-seiten-import' );
 		} else {
 			$ergebnis = bsi_import_stapel( $ids, $optionen, $bids );
 			$ok       = count(
@@ -490,7 +490,7 @@ function bsi_admin_verarbeiten() {
 		if ( '' !== $fehler ) {
 			$bericht['text'] = $fehler;
 		} elseif ( ! $backup ) {
-			$bericht['text'] = __( 'Erster Import: Bitte bestätigen, dass vorher ein Backup erstellt wurde.', 'bebuilder-seiten-import' );
+			$bericht['text'] = __( 'Bitte bestätigen, dass vorher ein Backup erstellt wurde (Durchgang starten).', 'bebuilder-seiten-import' );
 		} else {
 			$nur   = 'geteilt' === $teile[0] && isset( $teile[2] ) ? array(
 				'typ'     => sanitize_key( $teile[1] ),
@@ -561,7 +561,7 @@ function bsi_admin_verarbeiten() {
 		$bericht['text'] = '' === $fehler ? __( 'Als Startseite festgelegt (Einstellungen → Lesen). Sichtbar erst, wenn die Seite veröffentlicht ist.', 'bebuilder-seiten-import' ) : $fehler;
 	} elseif ( 'einstellungen' === $teile[0] ) {
 		if ( ! $backup ) {
-			$bericht['text'] = __( 'Erster Import: Bitte bestätigen, dass vorher ein Backup erstellt wurde.', 'bebuilder-seiten-import' );
+			$bericht['text'] = __( 'Bitte bestätigen, dass vorher ein Backup erstellt wurde (Durchgang starten).', 'bebuilder-seiten-import' );
 		} else {
 			$erg             = bsi_einst_uebernehmen();
 			$bericht['ok']   = $erg['ok'];

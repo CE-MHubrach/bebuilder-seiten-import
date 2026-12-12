@@ -1084,6 +1084,26 @@ function bsi_import_vorpruefung( $seite, $daten ) {
  * @return array{post_id: int, wp_status: string, zustand: string, hat_vorher: bool}
  */
 function bsi_import_seite_status( $page_id, $daten ) {
+	// Ab 2.0.0: beim Aufbau der Werkzeugseite (nichts wird geschrieben) je Seite nur einmal berechnen.
+	if ( isset( $GLOBALS['bsi_status_zwischenspeicher'] ) && is_array( $GLOBALS['bsi_status_zwischenspeicher'] ) ) {
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Schlüssel des Zwischenspeichers.
+		$schluessel = 'seite_status|' . $page_id . '|' . md5( serialize( isset( $daten['seiten'][ $page_id ] ) ? $daten['seiten'][ $page_id ] : null ) ) . '|' . ( isset( $daten['quellen_sha256'] ) ? $daten['quellen_sha256'] : '' );
+		if ( ! isset( $GLOBALS['bsi_status_zwischenspeicher'][ $schluessel ] ) ) {
+			$GLOBALS['bsi_status_zwischenspeicher'][ $schluessel ] = bsi_import_seite_status_berechnen( $page_id, $daten );
+		}
+		return $GLOBALS['bsi_status_zwischenspeicher'][ $schluessel ];
+	}
+	return bsi_import_seite_status_berechnen( $page_id, $daten );
+}
+
+/**
+ * Berechnet den Zustand einer Seite (siehe bsi_import_seite_status()).
+ *
+ * @param string $page_id Kennung.
+ * @param array  $daten   Importdaten.
+ * @return array
+ */
+function bsi_import_seite_status_berechnen( $page_id, $daten ) {
 	$seite = isset( $daten['seiten'][ $page_id ] ) ? $daten['seiten'][ $page_id ] : array();
 	if ( bsi_aend_zustaendig( 'seite', (string) $page_id, $seite ) ) {
 		$st    = bsi_aend_status( 'seite', (string) $page_id, $seite );
