@@ -676,6 +676,12 @@ function bsi_import_seitenoptionen( $post_id, $seite, $optionen, &$erg ) {
 	update_post_meta( $post_id, 'mfn-post-hide-title', '1' );
 	update_post_meta( $post_id, 'mfn-post-remove-padding', '1' );
 
+	if ( isset( $seite['aufbau'] ) ) {
+		// Ab 2.0.0: Seiten mit „aufbau“ schreiben SEO wie der Ablauf „Änderungsentwurf“ (index null = Vorgabe des
+		// SEO-Plugins, dazu Open-Graph-Felder). Sonst meldete der Vergleich nach dem Veröffentlichen „seo.index“.
+		bsi_aend_seo_schreiben( $post_id, isset( $seite['seo'] ) && is_array( $seite['seo'] ) ? $seite['seo'] : array() );
+		return;
+	}
 	bsi_import_seo_schreiben( $post_id, isset( $seite['seo'] ) && is_array( $seite['seo'] ) ? $seite['seo'] : array() );
 }
 

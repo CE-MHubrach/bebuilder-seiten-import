@@ -710,7 +710,7 @@ function bsi_aend_entwurf( $art, $kennung, $optionen ) {
 	if ( 'entwurf_bereit' === $st['zustand'] ) {
 		$erg['ok']          = true;
 		$erg['post_id']     = $st['entwurf'];
-		$erg['meldungen'][] = 'Änderungsentwurf ist aktuell und wartet auf „Änderung veröffentlichen“.';
+		$erg['meldungen'][] = 'Änderungsentwurf ist aktuell und wartet auf die Veröffentlichung (Durchgang, Schritt 3).';
 		return $erg;
 	}
 	$original = get_post( $st['ziel'] );
@@ -766,7 +766,7 @@ function bsi_aend_entwurf( $art, $kennung, $optionen ) {
 	update_post_meta( $entwurf, bsi_meta( 'entwurf_hash' ), bsi_aend_entwurf_hash( $entwurf ) );
 	$erg['ok']          = true;
 	$erg['post_id']     = $entwurf;
-	$erg['meldungen'][] = ( $st['entwurf'] ? 'Änderungsentwurf aktualisiert' : 'Änderungsentwurf angelegt' ) . ' (geändert: ' . implode( ', ', $st['unterschiede'] ) . '). Vorschau prüfen, dann „Änderung veröffentlichen“.';
+	$erg['meldungen'][] = ( $st['entwurf'] ? 'Änderungsentwurf aktualisiert' : 'Änderungsentwurf angelegt' ) . ' (geändert: ' . implode( ', ', $st['unterschiede'] ) . '). Vorschau prüfen, dann veröffentlichen (Durchgang, Schritt 3).';
 	return $erg;
 }
 
@@ -952,7 +952,7 @@ function bsi_aend_hinweis_editor() {
 	echo '<div class="notice notice-warning"><p>' . esc_html(
 		sprintf(
 			/* translators: %s: Titel des Originals */
-			__( 'Änderungsentwurf zu „%s“. Hier nicht veröffentlichen (bleibt Entwurf): Änderungen gehören in die Projektdaten; veröffentlicht wird unter Werkzeuge → Seiten-Import → „Änderung veröffentlichen“.', 'bebuilder-seiten-import' ),
+			__( 'Änderungsentwurf zu „%s“. Hier nicht veröffentlichen (bleibt Entwurf): Änderungen gehören in die Projektdaten; veröffentlicht wird unter Werkzeuge → Seiten-Import (Durchgang, Schritt 3).', 'bebuilder-seiten-import' ),
 			get_the_title( $original )
 		)
 	) . '</p></div>';

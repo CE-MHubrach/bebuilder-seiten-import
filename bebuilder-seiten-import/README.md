@@ -81,6 +81,17 @@ Ab 1.9.0 darf `specs` leer sein (Seiten mit `aufbau`), `seiten` leer, wenn `beit
 - **Formular:** CF7-Markup; Platzhalter `{{honeypot}}` wird durch `[honeypot <honeypot_name>]` ersetzt. Ab 1.5.2 ist ein fehlender Tag `honeypot` ein Fehler in Vorprüfung und Import (vorher: Formular ohne Honeypot, nur Hinweis).
 - **Platzhalter in Texten:** `[…]` werden als Text ausgegeben; `{ } [ ]` werden als Entitäten geschrieben (BeTheme `be_dynamic_data`, `do_shortcode`). Felder mit `shortcode_sicher` dürfen keine `[ ] " { }` enthalten.
 
+### Durchgang (ab 2.0.0)
+
+Oben auf Werkzeuge → Seiten-Import; alles Weitere zugeklappt unter „Erweitert“.
+
+1. **Durchgang starten:** Ist-Analyse über alle Einträge der Daten. Hindernisse sind „live von Hand geändert“, „Entwurf von Hand geändert“ (Änderungsentwurf oder vom Import angelegter Entwurf) und „Ziel fehlt“; dann startet kein Durchgang (erst Inhalte-Export und Abgleich). Backup: erkannt über die Option `updraft_last_backup` (erfolgreich, höchstens 24 Stunden alt), sonst Pflicht-Häkchen. Eine abweichende BeTheme-Version gilt mit dem Start als bewusst bestätigt. Gespeichert in der Option `bsi_durchgang` (Start, Benutzer, Datenstand `quellen_sha256`, Bestätigungen, Liste der Veröffentlichungen); gültig bis zum Abschließen, höchstens zwölf Stunden und nur für denselben Datenstand.
+2. **Änderungen importieren:** wie „Nur Geänderte“ ohne geteilte Inhalte und ohne „Überschreiben“: bestehende und veröffentlichte Inhalte als Änderungsentwurf, neue als Entwurf.
+3. **Vorschau prüfen und veröffentlichen:** Liste der fertigen Änderungsentwürfe („Entwurf bereit“) und der vom Import angelegten, unveränderten Entwürfe neuer Seiten (Elternseiten zuerst) und Beiträge, je mit Vorschau. „Ausgewählte veröffentlichen“ überträgt Änderungsentwürfe wie „Änderung veröffentlichen“ und veröffentlicht neue Einträge (`post_status` `publish`; Beiträge mit aktuellem Datum) und merkt ihren Stand.
+4. **Abschließen:** Inhalte-Export herunterladen, Durchgang beenden. „Durchgang rückgängig“ setzt alle in diesem Durchgang veröffentlichten Einträge zurück (Änderungen über „Vorherigen Stand wiederherstellen“, neue wieder als Entwurf), neueste zuerst; übersprungen wird ein Eintrag, dessen Stand sich seit der Veröffentlichung geändert hat.
+
+Schreibende Aktionen der Werkzeugseite (auch unter „Erweitert“) laufen nur in einem offenen Durchgang und übernehmen dessen Bestätigungen; Trockenläufe und Downloads auch ohne.
+
 ### Änderungen an veröffentlichten Inhalten (ab 1.9.0)
 
 Zuständig sind Einträge mit `wp_id` sowie vom Import angelegte Seiten mit `aufbau` und Beiträge, sobald sie veröffentlicht sind (Status `publish`, `private`, `future`). Ablauf:
@@ -103,17 +114,17 @@ Je Eintrag zusätzlich `stand`, `slug`, `eltern`, `datum`, `inhalt`, `auszug`, `
 - Medien (ab 1.5.0): Mediathek über `media_handle_sideload()`, Alt-Text `_wp_attachment_image_alt`, Meta `_medien_id`, `_medien_hash` (mit Präfix).
 - Meta (Präfix aus `meta_praefix`): `_page_id`, `_global_id`, `_layout_id`, `_formular_id`, `_import`, `_import_hash`, `_import_items_hash`, `_import_form_hash`, `_import_formular_hash` (ab 1.2.0: Formular, Mail, Mail 2, Meldungen, Zusatzeinstellungen), `_import_vorher`; ab 1.9.0 `_beitrag_id`, `_stand`, `_bestand_vorher`, `_entwurf_von`, `_entwurf_kennung`, `_entwurf_hash` und ohne Präfix `_bsi_aenderungsentwurf`.
 - Beiträge und Portfolio-Einträge (ab 1.9.0): Titel, Slug (nur neue), Inhalt, Auszug, Begriffe (`wp_set_object_terms` mit IDs vorhandener Begriffe), Beitragsbild, SEO-Felder.
-- Optionen: `bsi_protokoll` (letzte 20 Läufe, nicht automatisch geladen), `bsi_import.lock` (Sperre während eines Laufs, WordPress-eigene `WP_Upgrader`-Sperre, verfällt nach 10 Minuten); auf Knopfdruck `show_on_front`/`page_on_front` und in `betheme` die Schlüssel `error404-page`, `error404-header`, `error404-footer`; ab 1.4.0 auf Knopfdruck die unter `einstellungen` konfigurierten Optionen und `bsi_einstellungen_vorher` (Sicherung für Zurücksetzen, nicht automatisch geladen).
+- Optionen: `bsi_protokoll` (letzte 20 Läufe, nicht automatisch geladen), ab 2.0.0 `bsi_durchgang` (offener Durchgang, nicht automatisch geladen), `bsi_import.lock` (Sperre während eines Laufs, WordPress-eigene `WP_Upgrader`-Sperre, verfällt nach 10 Minuten); auf Knopfdruck `show_on_front`/`page_on_front` und in `betheme` die Schlüssel `error404-page`, `error404-header`, `error404-footer`; ab 1.4.0 auf Knopfdruck die unter `einstellungen` konfigurierten Optionen und `bsi_einstellungen_vorher` (Sicherung für Zurücksetzen, nicht automatisch geladen).
 
 ### Regeln
 
-- Nur Administratoren (`manage_options`), Nonce; Backup-Bestätigung vor dem ersten Import.
+- Nur Administratoren (`manage_options`), Nonce; Backup-Bestätigung vor dem ersten Import, ab 2.0.0 beim Start jedes Durchgangs (oder erkannte UpdraftPlus-Sicherung der letzten 24 Stunden).
 - Nur Entwürfe werden geändert; veröffentlichte Seiten mit `sections` sind gesperrt, auch mit „Überschreiben“. Ausnahme: Mit `seitenstatus` `publish` aktualisiert der Import vom Import angelegte veröffentlichte Seiten, solange sie im BeBuilder unverändert sind (siehe Tabelle oben). Ab 1.9.0 erhalten bestehende (`wp_id`) und veröffentlichte Inhalte mit `aufbau` bzw. Beiträge einen Änderungsentwurf; live geht eine Änderung nur mit „Änderung veröffentlichen“.
 - Erst prüfen, dann schreiben (Trockenlauf je Seite, Generatorfehler, Elternseite, BeBuilder-Änderung, Contact Form 7 aktiv, Formular- und Global-Section-Daten vorhanden).
 - Geteilte Inhalte (wirken auf alle Seiten) nur mit ausdrücklicher Option oder eigenem Knopf (mit Rückfrage). Von Hand geänderte geteilte Inhalte (BeBuilder bzw. Contact Form 7) ersetzt der Stapelimport nur mit „Überschreiben“; der Sammelknopf ersetzt sie nie, nur der Einzelknopf „Überschreiben“. Für Formulare gibt es kein Zurücksetzen.
 - Schreibende Aktionen laufen nie parallel (Sperre; ein Doppelklick wartet auf den ersten Lauf).
 - Lädt nur in der Verwaltung (`is_admin()`, nicht bei `admin-ajax.php`).
-- BeTheme-Version: getestet 29.0.8 (`BSI_BETHEME_GETESTET`); andere Versionen nur mit Bestätigung, danach Regressionslauf.
+- BeTheme-Version: getestet 29.0.8 (`BSI_BETHEME_GETESTET`); andere Versionen nur mit Bestätigung (ab 2.0.0 einmal je Durchgang), danach Regressionslauf.
 
 ## Projekt ohne Child-Theme (ab 1.8.0)
 
@@ -151,3 +162,4 @@ Unter Werkzeuge → Seiten-Import, Abschnitt Bestandsanalyse: je Seite mit BeBui
 | 1.9.0 | 1 | ab 1.15.0 | Laufende Websites: nativer Aufbau (`aufbau`), Bestand (`wp_id`, `stand`), Beiträge und Portfolio (`beitraege`), Änderungsentwurf mit „Änderung veröffentlichen“ und „Vorherigen Stand wiederherstellen“, Inhalte-Export mit Stand, Mediathek, Menüs, Formularen, Begriffen, Zusatz-CSS |
 | 1.9.1 | 1 | ab 1.15.0 | Inhalte-Export mit `kennung` und `entwurf_von` (Abgleich ordnet Importe zu, überspringt Änderungsentwürfe); BeTheme-Bestätigung neben „Änderung veröffentlichen“; Generalprobe mit echtem WordPress und BeTheme |
 | 1.9.2 | 1 | ab 1.15.0 | Vorschau eines Änderungsentwurfs mit Body-Klasse des Originals (`page-id-<ID>`), damit ID-bezogenes Zusatz-CSS greift |
+| 2.0.0 | 1 | ab 1.15.0 | Durchgang: normaler Ablauf oben in vier Schritten (Start mit Ist-Analyse, Import, Veröffentlichen inkl. neuer Einträge, Abschluss mit Export und Rückgängig); schreibende Aktionen nur im Durchgang; BeTheme-Bestätigung einmal je Durchgang |

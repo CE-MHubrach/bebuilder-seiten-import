@@ -258,6 +258,6 @@ function bsi_beitr_schreiben( $kennung, $optionen ) {
 	update_post_meta( $id, bsi_meta( 'stand' ), bsi_aend_stand( $id ) );
 	$erg['ok']          = true;
 	$erg['post_id']     = $id;
-	$erg['meldungen'][] = $st['post_id'] ? 'Entwurf aktualisiert.' : 'Als Entwurf angelegt. Vorschau prüfen und in WordPress veröffentlichen.';
+	$erg['meldungen'][] = $st['post_id'] ? 'Entwurf aktualisiert.' : 'Als Entwurf angelegt. Vorschau prüfen, dann veröffentlichen (Durchgang, Schritt 3).';
 	return $erg;
 }
