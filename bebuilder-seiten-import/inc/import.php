@@ -827,6 +827,34 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 			$erg['meldungen'][] = 'Die Seite wurde seit dem letzten Import im BeBuilder geändert. Abbruch; zum Ersetzen „Überschreiben“ wählen.';
 			return $erg;
 		}
+		// Ab 2.0.0: Adresse eines unveröffentlichten Entwurfs den Daten nachziehen (Slug oder Elternseite geändert).
+		if ( 'draft' === get_post_status( $post_id ) ) {
+			$soll_name   = sanitize_title( basename( bsi_import_pfad( $seite ) ) );
+			$soll_eltern = 0;
+			$e           = bsi_import_eltern( $seite, $daten );
+			if ( $e ) {
+				$soll_eltern = '' !== $e['page_id'] ? bsi_import_finde_seite( $e['page_id'] ) : 0;
+				if ( ! $soll_eltern ) {
+					$erg['meldungen'][] = "Bitte zuerst die Elternseite /{$e['pfad']} importieren.";
+					return $erg;
+				}
+			}
+			if ( get_post_field( 'post_name', $post_id ) !== $soll_name || (int) get_post_field( 'post_parent', $post_id ) !== (int) $soll_eltern ) {
+				$r = wp_update_post(
+					array(
+						'ID'          => (int) $post_id,
+						'post_name'   => $soll_name,
+						'post_parent' => (int) $soll_eltern,
+					),
+					true
+				);
+				if ( is_wp_error( $r ) ) {
+					$erg['meldungen'][] = 'Adresse des Entwurfs konnte nicht angepasst werden: ' . $r->get_error_message();
+					return $erg;
+				}
+				$erg['hinweise'][] = 'Adresse des Entwurfs an die Daten angepasst: /' . bsi_import_pfad( $seite );
+			}
+		}
 		$alt = json_decode( (string) get_post_meta( $post_id, bsi_meta( 'import' ), true ), true );
 		if ( ! $geaendert && empty( $optionen['globale'] ) && is_array( $alt ) && isset( $alt['daten_hash'] ) && $alt['daten_hash'] === $daten_hash ) {
 			$erg['ok']          = true;

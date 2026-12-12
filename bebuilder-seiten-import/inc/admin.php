@@ -401,9 +401,9 @@ function bsi_admin_verarbeiten() {
 				'optionen' => $optionen,
 			);
 		}
-	} elseif ( 'geteilt_behalten' === $teile[0] && isset( $teile[1], $teile[2] ) && ! $dg ) {
+	} elseif ( 'geteilt_behalten' === $teile[0] && ! $dg ) {
 		// Ohne Durchgang: setzt nur Prüfsummen, ändert keinen Inhalt (sonst sperrt eine Handänderung den Start auf Dauer).
-		$fehler          = bsi_dg_geteilt_behalten( $teile[1], $teile[2] );
+		$fehler          = bsi_dg_geteilt_behalten( isset( $teile[1] ) ? $teile[1] : '', isset( $teile[2] ) ? $teile[2] : '' );
 		$bericht['ok']   = '' === $fehler;
 		$bericht['text'] = '' === $fehler ? __( 'Handänderung als Stand übernommen. Den Inhalte-Export für den Abgleich der Projektdaten herunterladen.', 'bebuilder-seiten-import' ) : $fehler;
 	} elseif ( 'geteilt_behalten' === $teile[0] ) {

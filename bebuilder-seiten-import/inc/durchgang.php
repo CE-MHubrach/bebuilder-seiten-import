@@ -407,7 +407,7 @@ function bsi_dg_adresse_belegt( $post_id ) {
 	$hilfe = __( 'Den belegenden Eintrag umbenennen oder löschen oder den Slug in den Daten ändern.', 'bebuilder-seiten-import' );
 	$fremd = bsi_dg_fremd_belegt_entwurf( $post );
 	if ( '' !== $fremd ) {
-		return $fremd . ' ' . __( 'Schon dieser Entwurf verdeckt ihn. Den Slug in den Daten ändern (Schritt 2 benennt den Entwurf dann um) oder den Entwurf löschen; den veröffentlichten Eintrag nicht ändern.', 'bebuilder-seiten-import' );
+		return $fremd . ' ' . ( 'page' === $post->post_type ? __( 'Schon dieser Entwurf verdeckt ihn.', 'bebuilder-seiten-import' ) . ' ' : '' ) . __( 'Den Slug in den Daten ändern (Schritt 2 passt die Adresse des Entwurfs dann an) oder den Entwurf löschen; den veröffentlichten Eintrag nicht ändern.', 'bebuilder-seiten-import' );
 	}
 	// Gleicher Typ (bei Seiten: gleiche Elternseite): WordPress würde „-2“ anhängen.
 	if ( function_exists( 'wp_unique_post_slug' ) && wp_unique_post_slug( $name, $post->ID, 'publish', $post->post_type, (int) $post->post_parent ) !== $name ) {
@@ -989,7 +989,7 @@ function bsi_dg_bereich( $ziel ) {
 			}
 			echo '</ul><p><a class="button button-primary" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export herunterladen', 'bebuilder-seiten-import' ) . '</a> ' . esc_html__( 'und abgleichen lassen; danach mit den neuen Projektdaten starten.', 'bebuilder-seiten-import' ) . '</p>';
 			if ( $geteilt_da ) {
-				echo '<p class="description">' . esc_html__( 'Geteilte Inhalte (Formulare, Global Sections, Header/Footer): Nach dem Abgleich – oder wenn die Handänderung bleiben soll – „Handänderung als Stand übernehmen“. Das ändert keinen Inhalt; ein späterer Import mit abweichenden Projektdaten würde sie überschreiben, daher vorher den Inhalte-Export abgleichen.', 'bebuilder-seiten-import' ) . '</p>';
+				echo '<p class="description">' . esc_html__( 'Geteilte Inhalte (Formulare, Global Sections, Header/Footer): Nach dem Abgleich – oder wenn die Handänderung bleiben soll – „Handänderung als Stand übernehmen“. Das ändert keinen Inhalt; ein späterer Import mit abweichenden Projektdaten würde sie überschreiben, daher vorher den Inhalte-Export abgleichen. Mail-Einstellungen von Formularen (Empfänger, Betreff) enthält der Export nicht; sie von Hand in die Projektdaten übernehmen.', 'bebuilder-seiten-import' ) . '</p>';
 			}
 			echo '</div>';
 		} else {
