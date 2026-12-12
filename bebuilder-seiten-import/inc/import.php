@@ -828,32 +828,25 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 			return $erg;
 		}
 		// Ab 2.0.0: Adresse eines unveröffentlichten Entwurfs den Daten nachziehen (Slug oder Elternseite geändert).
-		if ( 'draft' === get_post_status( $post_id ) ) {
-			$soll_name   = sanitize_title( basename( bsi_import_pfad( $seite ) ) );
-			$soll_eltern = 0;
-			$e           = bsi_import_eltern( $seite, $daten );
-			if ( $e ) {
-				$soll_eltern = '' !== $e['page_id'] ? bsi_import_finde_seite( $e['page_id'] ) : 0;
-				if ( ! $soll_eltern ) {
-					$erg['meldungen'][] = "Bitte zuerst die Elternseite /{$e['pfad']} importieren.";
-					return $erg;
-				}
+		$adr = bsi_import_adresse_abgleich( $post_id, $seite, $daten );
+		if ( $adr['abweichend'] && '' !== $adr['problem'] ) {
+			$erg['meldungen'][] = $adr['problem'];
+			return $erg;
+		}
+		if ( $adr['abweichend'] ) {
+			$r = wp_update_post(
+				array(
+					'ID'          => (int) $post_id,
+					'post_name'   => $adr['name'],
+					'post_parent' => (int) $adr['eltern'],
+				),
+				true
+			);
+			if ( is_wp_error( $r ) ) {
+				$erg['meldungen'][] = 'Adresse des Entwurfs konnte nicht angepasst werden: ' . $r->get_error_message();
+				return $erg;
 			}
-			if ( get_post_field( 'post_name', $post_id ) !== $soll_name || (int) get_post_field( 'post_parent', $post_id ) !== (int) $soll_eltern ) {
-				$r = wp_update_post(
-					array(
-						'ID'          => (int) $post_id,
-						'post_name'   => $soll_name,
-						'post_parent' => (int) $soll_eltern,
-					),
-					true
-				);
-				if ( is_wp_error( $r ) ) {
-					$erg['meldungen'][] = 'Adresse des Entwurfs konnte nicht angepasst werden: ' . $r->get_error_message();
-					return $erg;
-				}
-				$erg['hinweise'][] = 'Adresse des Entwurfs an die Daten angepasst: /' . bsi_import_pfad( $seite );
-			}
+			$erg['hinweise'][] = 'Adresse des Entwurfs an die Daten angepasst: /' . bsi_import_pfad( $seite );
 		}
 		$alt = json_decode( (string) get_post_meta( $post_id, bsi_meta( 'import' ), true ), true );
 		if ( ! $geaendert && empty( $optionen['globale'] ) && is_array( $alt ) && isset( $alt['daten_hash'] ) && $alt['daten_hash'] === $daten_hash ) {
@@ -1166,7 +1159,7 @@ function bsi_import_seite_status_berechnen( $page_id, $daten ) {
 		$zustand = 'veroeffentlicht';
 	} elseif ( bsi_import_items_hash( $post_id ) !== get_post_meta( $post_id, bsi_meta( 'import_items_hash' ), true ) ) {
 		$zustand = 'von_hand_geaendert';
-	} elseif ( is_array( $alt ) && isset( $alt['daten_hash'] ) && bsi_import_daten_hash( $page_id, $daten ) === $alt['daten_hash'] ) {
+	} elseif ( is_array( $alt ) && isset( $alt['daten_hash'] ) && bsi_import_daten_hash( $page_id, $daten ) === $alt['daten_hash'] && ! bsi_import_adresse_abgleich( $post_id, $seite, $daten )['abweichend'] ) {
 		$zustand = 'aktuell';
 	} else {
 		$zustand = 'daten_geaendert';
@@ -1247,6 +1240,18 @@ function bsi_import_plan( $ids, $optionen, $bids = array() ) {
 		} else {
 			$zeile['aktion'] = 'aktualisieren';
 			$zeile['grund']  = 'von_hand_geaendert' === $status['zustand'] ? 'überschreibt Änderungen im BeBuilder' : '';
+			$adr             = bsi_import_adresse_abgleich( (int) $status['post_id'], $seite, $daten );
+			$e               = bsi_import_eltern( $seite, $daten );
+			if ( $e && '' !== $e['page_id'] && ! $adr['eltern'] && in_array( $e['page_id'], $neu, true ) ) {
+				// Elternseite wird im selben Lauf vorher angelegt.
+				$adr['problem'] = '';
+			}
+			if ( $adr['abweichend'] && '' !== $adr['problem'] ) {
+				$zeile['aktion'] = 'gesperrt';
+				$zeile['grund']  = $adr['problem'];
+			} elseif ( $adr['abweichend'] ) {
+				$zeile['grund'] = trim( $zeile['grund'] . ' Adresse des Entwurfs wird angepasst.' );
+			}
 		}
 		if ( in_array( $zeile['aktion'], array( 'anlegen', 'aktualisieren' ), true ) ) {
 			$gen = bsi_import_vorpruefung( $seite, $daten );
@@ -1313,6 +1318,45 @@ function bsi_import_plan( $ids, $optionen, $bids = array() ) {
 		$plan[] = $zeile;
 	}
 	return $plan;
+}
+
+/**
+ * Vergleicht die Adresse eines unveröffentlichten Seitenentwurfs mit den Daten (Slug, Elternseite) und
+ * prüft die Zieladresse, bevor der Entwurf umbenannt wird: Ein Entwurf unter der Adresse eines
+ * veröffentlichten Eintrags anderen Typs würde diesen verdecken.
+ *
+ * @param int   $post_id Post-ID des Entwurfs (0: nichts zu tun).
+ * @param array $seite   Seiten-JSON.
+ * @param array $daten   Importdaten.
+ * @return array{abweichend: bool, name: string, eltern: int, problem: string}
+ */
+function bsi_import_adresse_abgleich( $post_id, $seite, $daten ) {
+	$aus = array(
+		'abweichend' => false,
+		'name'       => '',
+		'eltern'     => 0,
+		'problem'    => '',
+	);
+	if ( ! $post_id || 'draft' !== get_post_status( $post_id ) ) {
+		return $aus;
+	}
+	$pfad        = bsi_import_pfad( $seite );
+	$aus['name'] = sanitize_title( basename( $pfad ) );
+	$e           = bsi_import_eltern( $seite, $daten );
+	if ( $e ) {
+		$aus['eltern'] = '' !== $e['page_id'] ? (int) bsi_import_finde_seite( $e['page_id'] ) : 0;
+		if ( ! $aus['eltern'] ) {
+			$aus['problem'] = "Elternseite /{$e['pfad']} fehlt (mit auswählen oder zuerst importieren).";
+		}
+	}
+	$aus['abweichend'] = '' !== $aus['problem'] || get_post_field( 'post_name', $post_id ) !== $aus['name'] || (int) get_post_field( 'post_parent', $post_id ) !== $aus['eltern'];
+	if ( $aus['abweichend'] && '' === $aus['problem'] ) {
+		$fremd = bsi_import_adresse_fremd_meldung( 'page', bsi_import_url_pfad( $pfad ), (int) $post_id );
+		if ( '' !== $fremd ) {
+			$aus['problem'] = $fremd . ' Entwurf nicht umbenannt (er würde den Eintrag verdecken); den Slug in den Daten ändern.';
+		}
+	}
+	return $aus;
 }
 
 /**
