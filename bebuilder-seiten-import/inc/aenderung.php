@@ -1060,15 +1060,14 @@ function bsi_aend_plan_zeile( $art, $kennung, $eintrag, $optionen ) {
 	$daten = bsi_gen_daten();
 	$st    = bsi_aend_status( $art, $kennung, $eintrag );
 	$zeile = array(
-		'art'     => $art,
-		'page_id' => $kennung,
-		'titel'   => (string) ( 'seite' === $art ? ( $eintrag['title'] ?? $kennung ) : ( $eintrag['titel'] ?? $kennung ) ),
-		'pfad'    => $st['ziel'] ? bsi_aend_pfad( $st['ziel'] ) : '',
-		'aktion'  => 'unveraendert',
-		'grund'   => $st['grund'],
-		'post_id' => $st['ziel'],
-		// Ab 2.0.0 strukturiert für die Anzeige im Durchgang.
-		'unterschiede' => $st['unterschiede'],
+		'art'          => $art,
+		'page_id'      => $kennung,
+		'titel'        => (string) ( 'seite' === $art ? ( $eintrag['title'] ?? $kennung ) : ( $eintrag['titel'] ?? $kennung ) ),
+		'pfad'         => $st['ziel'] ? bsi_aend_pfad( $st['ziel'] ) : '',
+		'aktion'       => 'unveraendert',
+		'grund'        => $st['grund'],
+		'post_id'      => $st['ziel'],
+		'unterschiede' => $st['unterschiede'], // Ab 2.0.0 strukturiert für die Anzeige im Durchgang.
 		'loeschen'     => 'aktuell' === $st['zustand'] && $st['entwurf'] > 0,
 	);
 	$diff  = $st['unterschiede'] ? ' (geändert: ' . implode( ', ', $st['unterschiede'] ) . ')' : '';
