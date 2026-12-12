@@ -884,7 +884,7 @@ function bsi_dg_was( $z ) {
 		case 'anlegen':
 			return __( 'Neu, als Entwurf', 'bebuilder-seiten-import' );
 		case 'aktualisieren':
-			return __( 'Entwurf aktualisieren', 'bebuilder-seiten-import' ) . $diff;
+			return __( 'Entwurf aktualisieren', 'bebuilder-seiten-import' ) . $diff . ( ! empty( $z['grund'] ) ? ' – ' . $z['grund'] : '' );
 		case 'gesperrt':
 			return __( 'Übersprungen:', 'bebuilder-seiten-import' ) . ' ' . $z['grund'];
 		default:

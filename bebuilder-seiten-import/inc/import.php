@@ -108,6 +108,21 @@ function bsi_import_finde_seite( $page_id ) {
 }
 
 /**
+ * Post-ID einer Elternseite: vom Import angelegt oder Bestandsseite mit „wp_id“ in den Daten.
+ *
+ * @param string $page_id Kennung der Elternseite.
+ * @param array  $daten   Importdaten.
+ * @return int Post-ID oder 0.
+ */
+function bsi_import_eltern_id( $page_id, $daten ) {
+	$id = bsi_import_finde_seite( $page_id );
+	if ( ! $id && ! empty( $daten['seiten'][ $page_id ]['wp_id'] ) && 'page' === get_post_type( (int) $daten['seiten'][ $page_id ]['wp_id'] ) ) {
+		$id = (int) $daten['seiten'][ $page_id ]['wp_id'];
+	}
+	return (int) $id;
+}
+
+/**
  * Seitenstatus beim Import: Das Projekt meldet über bsi_projekt( 'seitenstatus' )
  * „publish“, solange die Website im Wartungsmodus ist; sonst gilt „draft“.
  *
@@ -852,7 +867,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 		if ( ! $geaendert && empty( $optionen['globale'] ) && is_array( $alt ) && isset( $alt['daten_hash'] ) && $alt['daten_hash'] === $daten_hash ) {
 			$erg['ok']          = true;
 			$erg['post_id']     = $post_id;
-			$erg['meldungen'][] = 'Unverändert: Daten und Seite entsprechen dem letzten Import, nichts geschrieben.';
+			$erg['meldungen'][] = $adr['abweichend'] ? 'Adresse des Entwurfs an die Daten angepasst: /' . bsi_import_pfad( $seite ) . '; Inhalt unverändert.' : 'Unverändert: Daten und Seite entsprechen dem letzten Import, nichts geschrieben.';
 			bsi_import_status_setzen( $post_id, $erg );
 			bsi_sprache_setzen( $page_id, $post_id, $daten, $erg );
 			bsi_import_sonderseiten( $page_id, $post_id, $erg );
@@ -863,7 +878,7 @@ function bsi_import_ausfuehren( $page_id, $optionen ) {
 		$eltern = 0;
 		$e      = bsi_import_eltern( $seite, $daten );
 		if ( $e ) {
-			$eltern = '' !== $e['page_id'] ? bsi_import_finde_seite( $e['page_id'] ) : 0;
+			$eltern = '' !== $e['page_id'] ? bsi_import_eltern_id( $e['page_id'], $daten ) : 0;
 			if ( ! $eltern ) {
 				$erg['meldungen'][] = "Bitte zuerst die Elternseite /{$e['pfad']} importieren.";
 				return $erg;
@@ -1233,7 +1248,7 @@ function bsi_import_plan( $ids, $optionen, $bids = array() ) {
 		} elseif ( 'neu' === $status['zustand'] ) {
 			$zeile['aktion'] = 'anlegen';
 			$e               = bsi_import_eltern( $seite, $daten );
-			if ( $e && ( '' === $e['page_id'] || ( ! bsi_import_finde_seite( $e['page_id'] ) && ! in_array( $e['page_id'], $neu, true ) ) ) ) {
+			if ( $e && ( '' === $e['page_id'] || ( ! bsi_import_eltern_id( $e['page_id'], $daten ) && ! in_array( $e['page_id'], $neu, true ) ) ) ) {
 				$zeile['aktion'] = 'gesperrt';
 				$zeile['grund']  = "Elternseite /{$e['pfad']} fehlt (mit auswählen oder zuerst importieren)";
 			}
@@ -1344,7 +1359,7 @@ function bsi_import_adresse_abgleich( $post_id, $seite, $daten ) {
 	$aus['name'] = sanitize_title( basename( $pfad ) );
 	$e           = bsi_import_eltern( $seite, $daten );
 	if ( $e ) {
-		$aus['eltern'] = '' !== $e['page_id'] ? (int) bsi_import_finde_seite( $e['page_id'] ) : 0;
+		$aus['eltern'] = '' !== $e['page_id'] ? (int) bsi_import_eltern_id( $e['page_id'], $daten ) : 0;
 		if ( ! $aus['eltern'] ) {
 			$aus['problem'] = "Elternseite /{$e['pfad']} fehlt (mit auswählen oder zuerst importieren).";
 		}
