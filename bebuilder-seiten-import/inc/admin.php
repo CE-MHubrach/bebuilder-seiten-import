@@ -406,6 +406,8 @@ function bsi_admin_verarbeiten() {
 		$fehler          = bsi_dg_geteilt_behalten( $teile[1], $teile[2] );
 		$bericht['ok']   = '' === $fehler;
 		$bericht['text'] = '' === $fehler ? __( 'Handänderung als Stand übernommen. Den Inhalte-Export für den Abgleich der Projektdaten herunterladen.', 'bebuilder-seiten-import' ) : $fehler;
+	} elseif ( 'geteilt_behalten' === $teile[0] ) {
+		$bericht['text'] = __( '„Handänderung als Stand übernehmen“ ist nur ohne offenen Durchgang möglich: zuerst den Durchgang abschließen.', 'bebuilder-seiten-import' );
 	} elseif ( $schreibend && ! $dg ) {
 		$bericht['text'] = '' !== bsi_dg_ungueltig_grund() ? bsi_dg_ungueltig_grund() : __( 'Bitte zuerst oben „Durchgang starten“: Schreibende Aktionen laufen nur in einem offenen Durchgang.', 'bebuilder-seiten-import' );
 	} elseif ( 'durchgang_import' === $teile[0] ) {

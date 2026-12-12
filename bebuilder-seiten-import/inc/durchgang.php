@@ -407,7 +407,7 @@ function bsi_dg_adresse_belegt( $post_id ) {
 	$hilfe = __( 'Den belegenden Eintrag umbenennen oder löschen oder den Slug in den Daten ändern.', 'bebuilder-seiten-import' );
 	$fremd = bsi_dg_fremd_belegt_entwurf( $post );
 	if ( '' !== $fremd ) {
-		return $fremd . ' ' . $hilfe;
+		return $fremd . ' ' . __( 'Schon dieser Entwurf verdeckt ihn. Den Slug in den Daten ändern (Schritt 2 benennt den Entwurf dann um) oder den Entwurf löschen; den veröffentlichten Eintrag nicht ändern.', 'bebuilder-seiten-import' );
 	}
 	// Gleicher Typ (bei Seiten: gleiche Elternseite): WordPress würde „-2“ anhängen.
 	if ( function_exists( 'wp_unique_post_slug' ) && wp_unique_post_slug( $name, $post->ID, 'publish', $post->post_type, (int) $post->post_parent ) !== $name ) {
@@ -546,7 +546,7 @@ function bsi_dg_starten( $backup_bestaetigt ) {
 		return sprintf( __( 'Es läuft bereits ein Durchgang (gestartet %1$s von %2$s). Seite neu laden und dort weitermachen.', 'bebuilder-seiten-import' ), bsi_dg_zeit( (int) $offen['start'] ), (string) $offen['nutzer'] );
 	}
 	if ( bsi_dg_hindernisse() ) {
-		return __( 'Durchgang nicht gestartet: In WordPress wurde seit dem letzten Abgleich von Hand geändert. Bitte den Inhalte-Export herunterladen und abgleichen lassen.', 'bebuilder-seiten-import' );
+		return __( 'Durchgang nicht gestartet: In WordPress wurde seit dem letzten Abgleich von Hand geändert. Bitte den Inhalte-Export herunterladen und abgleichen lassen; bei geteilten Inhalten danach „Handänderung als Stand übernehmen“.', 'bebuilder-seiten-import' );
 	}
 	if ( ! bsi_dg_backup_frisch() && ! $backup_bestaetigt ) {
 		return __( 'Durchgang nicht gestartet: Kein Backup der letzten 24 Stunden gefunden. Bitte ein Backup erstellen und bestätigen.', 'bebuilder-seiten-import' );
@@ -779,8 +779,6 @@ function bsi_dg_rueckgaengig() {
 			}
 			$fehler = bsi_aend_wiederherstellen( $id );
 			$text   = __( 'Vorheriger Stand wiederhergestellt.', 'bebuilder-seiten-import' );
-		} elseif ( 'page' === get_post_type( $id ) && ( (int) get_option( 'page_on_front' ) === $id || (string) bsi_import_option_404_wert() === (string) $id ) && ! bsi_dg_sonderseite_zurueck( $id, isset( $v['optionen'] ) ? $v['optionen'] : null, $hinweis ) ) {
-			$fehler = isset( $v['optionen'] ) ? __( 'War schon vor dem Durchgang als Start- oder 404-Seite eingestellt; bleibt veröffentlicht.', 'bebuilder-seiten-import' ) : __( 'Ist als Start- oder 404-Seite eingestellt (vorherige Einstellung nicht gesichert); bleibt veröffentlicht.', 'bebuilder-seiten-import' );
 		} elseif ( get_posts(
 			array(
 				'post_type'      => (string) get_post_type( $id ),
@@ -791,6 +789,8 @@ function bsi_dg_rueckgaengig() {
 			)
 		) ) {
 			$fehler = __( 'Hat veröffentlichte Unterseiten; bleibt veröffentlicht.', 'bebuilder-seiten-import' );
+		} elseif ( 'page' === get_post_type( $id ) && ( (int) get_option( 'page_on_front' ) === $id || (string) bsi_import_option_404_wert() === (string) $id ) && ! bsi_dg_sonderseite_zurueck( $id, isset( $v['optionen'] ) ? $v['optionen'] : null, $hinweis ) ) {
+			$fehler = isset( $v['optionen'] ) ? __( 'War schon vor dem Durchgang als Start- oder 404-Seite eingestellt; bleibt veröffentlicht.', 'bebuilder-seiten-import' ) : __( 'Ist als Start- oder 404-Seite eingestellt (vorherige Einstellung nicht gesichert); bleibt veröffentlicht.', 'bebuilder-seiten-import' );
 		} else {
 			$r      = wp_update_post(
 				array(

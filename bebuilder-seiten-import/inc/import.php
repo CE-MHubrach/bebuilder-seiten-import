@@ -1294,7 +1294,12 @@ function bsi_import_plan( $ids, $optionen, $bids = array() ) {
  * @return string
  */
 function bsi_import_url_pfad( $pfad ) {
-	return (string) wp_parse_url( home_url( '/' . trim( (string) $pfad, '/' ) . '/' ), PHP_URL_PATH );
+	$pfad = trim( (string) $pfad, '/' );
+	// PATHINFO-Permalinks (/index.php/%postname%/): auch Seiten liegen unter /index.php/.
+	if ( 0 === strpos( (string) get_option( 'permalink_structure' ), '/index.php/' ) && 0 !== strpos( $pfad, 'index.php/' ) ) {
+		$pfad = 'index.php/' . $pfad;
+	}
+	return (string) wp_parse_url( home_url( '/' . $pfad . '/' ), PHP_URL_PATH );
 }
 
 /**
