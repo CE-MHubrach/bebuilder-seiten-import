@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       BeBuilder Seiten-Import
  * Plugin URI:        https://github.com/CE-MHubrach/bebuilder-seiten-import
- * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie als Entwurf. Projektdaten liefert ein Child-Theme oder Projekt-Plugin über den Filter bsi_projekt.
- * Version:           1.9.2
+ * Description:       Erzeugt BeBuilder-Seiten (BeTheme) aus Komponenten-Spezifikationen und Seiten-JSON eines Projekts und importiert sie in Schritten (Durchgang: Entwurf, Vorschau, Veröffentlichen). Projektdaten liefert ein Child-Theme oder Projekt-Plugin über den Filter bsi_projekt.
+ * Version:           2.0.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Website-Produktionssystem
@@ -24,8 +24,8 @@
  * Zurücksetzen, Protokoll), inc/einstellungen.php (Grundeinstellungen),
  * inc/bestand.php (Bestandsanalyse, nur lesend), inc/aufbau.php (Aufbau- und Inhalte-Export,
  * nur lesend), inc/aenderung.php (Änderungsentwürfe für bestehende und veröffentlichte Inhalte),
- * inc/beitraege.php (Beiträge und Portfolio-Einträge mit HTML-Inhalt), inc/admin.php
- * (Werkzeuge → Seiten-Import).
+ * inc/beitraege.php (Beiträge und Portfolio-Einträge mit HTML-Inhalt), inc/durchgang.php
+ * (ab 2.0.0: normaler Ablauf in Schritten), inc/admin.php (Werkzeuge → Seiten-Import).
  *
  * Projektkonfiguration (Filter bsi_projekt, Array):
  *   name             Anzeigename des Projekts.
@@ -52,7 +52,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BSI_VERSION', '1.9.2' );
+define( 'BSI_VERSION', '2.0.0' );
 /** Hauptdatei (für plugin_basename). */
 define( 'BSI_DATEI', __FILE__ );
 /** Datenformat der Importdaten (tools/baue_importdaten.py, Schlüssel „format“), README.md. */
@@ -197,5 +197,6 @@ if ( ( defined( 'BSI_TEST' ) && BSI_TEST ) || ( is_admin() && ! wp_doing_ajax() 
 	require_once __DIR__ . '/inc/aufbau.php';
 	require_once __DIR__ . '/inc/aenderung.php';
 	require_once __DIR__ . '/inc/beitraege.php';
+	require_once __DIR__ . '/inc/durchgang.php';
 	require_once __DIR__ . '/inc/admin.php';
 }

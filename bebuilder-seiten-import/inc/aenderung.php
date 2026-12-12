@@ -480,6 +480,27 @@ function bsi_aend_entwurf_hash( $post_id ) {
  * @return array{ziel: int, entwurf: int, zustand: string, unterschiede: string[], grund: string, stand: string, hat_vorher: bool}
  */
 function bsi_aend_status( $art, $kennung, $eintrag ) {
+	// Ab 2.0.0: beim Aufbau der Werkzeugseite (nichts wird geschrieben) je Eintrag nur einmal berechnen.
+	if ( isset( $GLOBALS['bsi_status_zwischenspeicher'] ) && is_array( $GLOBALS['bsi_status_zwischenspeicher'] ) ) {
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Schlüssel des Zwischenspeichers.
+		$schluessel = $art . '|' . $kennung . '|' . md5( serialize( $eintrag ) );
+		if ( ! isset( $GLOBALS['bsi_status_zwischenspeicher'][ $schluessel ] ) ) {
+			$GLOBALS['bsi_status_zwischenspeicher'][ $schluessel ] = bsi_aend_status_berechnen( $art, $kennung, $eintrag );
+		}
+		return $GLOBALS['bsi_status_zwischenspeicher'][ $schluessel ];
+	}
+	return bsi_aend_status_berechnen( $art, $kennung, $eintrag );
+}
+
+/**
+ * Berechnet den Zustand (siehe bsi_aend_status()).
+ *
+ * @param string $art     seite oder beitrag.
+ * @param string $kennung Kennung.
+ * @param array  $eintrag Daten.
+ * @return array
+ */
+function bsi_aend_status_berechnen( $art, $kennung, $eintrag ) {
 	$erg  = array(
 		'ziel'         => 0,
 		'entwurf'      => 0,
@@ -710,7 +731,7 @@ function bsi_aend_entwurf( $art, $kennung, $optionen ) {
 	if ( 'entwurf_bereit' === $st['zustand'] ) {
 		$erg['ok']          = true;
 		$erg['post_id']     = $st['entwurf'];
-		$erg['meldungen'][] = 'Änderungsentwurf ist aktuell und wartet auf „Änderung veröffentlichen“.';
+		$erg['meldungen'][] = 'Änderungsentwurf ist aktuell und wartet auf die Veröffentlichung (Durchgang, Schritt 3).';
 		return $erg;
 	}
 	$original = get_post( $st['ziel'] );
@@ -766,7 +787,7 @@ function bsi_aend_entwurf( $art, $kennung, $optionen ) {
 	update_post_meta( $entwurf, bsi_meta( 'entwurf_hash' ), bsi_aend_entwurf_hash( $entwurf ) );
 	$erg['ok']          = true;
 	$erg['post_id']     = $entwurf;
-	$erg['meldungen'][] = ( $st['entwurf'] ? 'Änderungsentwurf aktualisiert' : 'Änderungsentwurf angelegt' ) . ' (geändert: ' . implode( ', ', $st['unterschiede'] ) . '). Vorschau prüfen, dann „Änderung veröffentlichen“.';
+	$erg['meldungen'][] = ( $st['entwurf'] ? 'Änderungsentwurf aktualisiert' : 'Änderungsentwurf angelegt' ) . ' (geändert: ' . implode( ', ', $st['unterschiede'] ) . '). Vorschau prüfen, dann veröffentlichen (Durchgang, Schritt 3).';
 	return $erg;
 }
 
@@ -894,7 +915,16 @@ function bsi_aend_wiederherstellen( $post_id ) {
 	if ( is_array( $vorher['items'] ) && ! bsi_import_betheme_bereit() ) {
 		return 'BeTheme ist nicht aktiv.';
 	}
+	// Ab 2.0.0: Aufbau vorab erzeugen; die bisherige Sicherung wird erst nach erfolgreichem Schreiben ersetzt.
+	$gen = is_array( $vorher['items'] ) ? bsi_gen_aufbau_bericht( $vorher['items'] ) : null;
+	if ( $gen && ! empty( $gen['fehler'] ) ) {
+		return 'Gesicherter Aufbau ist ungültig: ' . implode( '; ', array_slice( $gen['fehler'], 0, 3 ) );
+	}
+	$jetzt       = get_post( $post_id );
+	$items_jetzt = bsi_import_dekodiere( get_post_meta( $post_id, 'mfn-page-items', true ) );
 	bsi_aend_vorher_sichern( $post_id );
+	$neue_sicherung = get_post_meta( $post_id, bsi_meta( 'bestand_vorher' ), true );
+	update_post_meta( $post_id, bsi_meta( 'bestand_vorher' ), wp_slash( $vorher ) );
 	$r = wp_update_post(
 		wp_slash(
 			array(
@@ -909,13 +939,25 @@ function bsi_aend_wiederherstellen( $post_id ) {
 	if ( is_wp_error( $r ) ) {
 		return 'Wiederherstellen fehlgeschlagen: ' . $r->get_error_message();
 	}
-	if ( is_array( $vorher['items'] ) ) {
-		$gen = bsi_gen_aufbau_bericht( $vorher['items'] );
+	if ( $gen ) {
 		$erg = array( 'hinweise' => array() );
 		if ( ! bsi_import_schreibe( $post_id, $gen, $erg ) ) {
-			return 'Rücklesen des Aufbaus fehlgeschlagen.';
+			// Titel, Inhalt und Auszug zurück; die bisherige Sicherung bleibt.
+			wp_update_post(
+				wp_slash(
+					array(
+						'ID'           => (int) $post_id,
+						'post_title'   => $jetzt->post_title,
+						'post_content' => $jetzt->post_content,
+						'post_excerpt' => $jetzt->post_excerpt,
+					)
+				)
+			);
+			$zurueck = is_array( $items_jetzt ) && bsi_import_schreibe( $post_id, bsi_gen_aufbau_bericht( $items_jetzt ), $erg );
+			return $zurueck ? 'Rücklesen des Aufbaus fehlgeschlagen; der Stand davor ist wieder geschrieben, die Sicherung bleibt.' : 'Rücklesen des Aufbaus fehlgeschlagen; Titel und Inhalt sind zurückgesetzt, der Aufbau ist möglicherweise teilweise geschrieben. Die Sicherung bleibt; bitte erneut wiederherstellen.';
 		}
 	}
+	update_post_meta( $post_id, bsi_meta( 'bestand_vorher' ), wp_slash( $neue_sicherung ) );
 	foreach ( (array) $vorher['begriffe'] as $tax => $slugs ) {
 		wp_set_object_terms( $post_id, bsi_aend_begriff_ids( $slugs, $tax ), $tax, false );
 	}
@@ -952,7 +994,7 @@ function bsi_aend_hinweis_editor() {
 	echo '<div class="notice notice-warning"><p>' . esc_html(
 		sprintf(
 			/* translators: %s: Titel des Originals */
-			__( 'Änderungsentwurf zu „%s“. Hier nicht veröffentlichen (bleibt Entwurf): Änderungen gehören in die Projektdaten; veröffentlicht wird unter Werkzeuge → Seiten-Import → „Änderung veröffentlichen“.', 'bebuilder-seiten-import' ),
+			__( 'Änderungsentwurf zu „%s“. Hier nicht veröffentlichen (bleibt Entwurf): Änderungen gehören in die Projektdaten; veröffentlicht wird unter Werkzeuge → Seiten-Import (Durchgang, Schritt 3).', 'bebuilder-seiten-import' ),
 			get_the_title( $original )
 		)
 	) . '</p></div>';
@@ -1020,13 +1062,15 @@ function bsi_aend_plan_zeile( $art, $kennung, $eintrag, $optionen ) {
 	$daten = bsi_gen_daten();
 	$st    = bsi_aend_status( $art, $kennung, $eintrag );
 	$zeile = array(
-		'art'     => $art,
-		'page_id' => $kennung,
-		'titel'   => (string) ( 'seite' === $art ? ( $eintrag['title'] ?? $kennung ) : ( $eintrag['titel'] ?? $kennung ) ),
-		'pfad'    => $st['ziel'] ? bsi_aend_pfad( $st['ziel'] ) : '',
-		'aktion'  => 'unveraendert',
-		'grund'   => $st['grund'],
-		'post_id' => $st['ziel'],
+		'art'          => $art,
+		'page_id'      => $kennung,
+		'titel'        => (string) ( 'seite' === $art ? ( $eintrag['title'] ?? $kennung ) : ( $eintrag['titel'] ?? $kennung ) ),
+		'pfad'         => $st['ziel'] ? bsi_aend_pfad( $st['ziel'] ) : '',
+		'aktion'       => 'unveraendert',
+		'grund'        => $st['grund'],
+		'post_id'      => $st['ziel'],
+		'unterschiede' => $st['unterschiede'], // Ab 2.0.0 strukturiert für die Anzeige im Durchgang.
+		'loeschen'     => 'aktuell' === $st['zustand'] && $st['entwurf'] > 0,
 	);
 	$diff  = $st['unterschiede'] ? ' (geändert: ' . implode( ', ', $st['unterschiede'] ) . ')' : '';
 	switch ( $st['zustand'] ) {
