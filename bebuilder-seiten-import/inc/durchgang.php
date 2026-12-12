@@ -1,27 +1,29 @@
 <?php
 /**
- * Durchgang (ab 2.0.0): der normale Ablauf in fünf Schritten oben auf der Werkzeugseite.
+ * Durchgang (ab 2.0.0): der normale Ablauf in vier Schritten oben auf der Werkzeugseite.
  *
  * 1. Starten: Ist-Analyse (stimmt WordPress mit den Daten überein?), BeTheme-Version und Backup
  *    werden einmal für den ganzen Durchgang bestätigt.
- * 2. Importieren: alle geänderten Einträge in einem Schritt; bestehende und veröffentlichte Inhalte
- *    nur als Änderungsentwurf, neue als Entwurf.
- * 3. Prüfen: Liste der fertigen Entwürfe mit Vorschau.
- * 4. Veröffentlichen: Änderungsentwürfe übertragen, neue Seiten und Beiträge veröffentlichen.
- * 5. Abschließen: Inhalte-Export für den Abgleich; „Durchgang rückgängig“ stellt alle in diesem
+ * 2. Importieren: neue oder geänderte Medien, dann alle geänderten Seiten und Beiträge in einem
+ *    Schritt; bestehende und veröffentlichte Inhalte nur als Änderungsentwurf, neue als Entwurf.
+ * 3. Prüfen und veröffentlichen: fertige Entwürfe mit Vorschau; ein Klick überträgt Änderungen und
+ *    veröffentlicht neue Seiten und Beiträge.
+ * 4. Abschließen: Inhalte-Export für den Abgleich; „Durchgang rückgängig“ stellt alle in diesem
  *    Durchgang veröffentlichten Einträge wieder her.
  *
  * Schreibende Aktionen der Werkzeugseite laufen nur in einem offenen Durchgang. Er gilt für einen
- * Datenstand (Prüfsumme der Importdaten) und höchstens BSI_DURCHGANG_DAUER Sekunden.
+ * Datenstand (Prüfsumme der Importdaten) und eine BeTheme-Version und endet nach BSI_DURCHGANG_DAUER
+ * Sekunden ohne Aktion. Rückgängig und Abschließen bleiben auch danach möglich, bis der Durchgang
+ * abgeschlossen ist; ein neuer Start übernimmt nicht zurückgenommene Veröffentlichungen.
  *
  * @package bebuilder-seiten-import
  */
 
 defined( 'ABSPATH' ) || exit;
 
-/** Option des offenen Durchgangs (nicht automatisch geladen). */
+/** Option des Durchgangs (nicht automatisch geladen). */
 define( 'BSI_DURCHGANG_OPTION', 'bsi_durchgang' );
-/** Höchstdauer eines Durchgangs in Sekunden. */
+/** Höchstdauer eines Durchgangs ohne Aktion in Sekunden. */
 define( 'BSI_DURCHGANG_DAUER', 12 * HOUR_IN_SECONDS );
 
 /**
@@ -35,13 +37,49 @@ function bsi_dg_datenstand() {
 }
 
 /**
- * Gespeicherter Durchgang, auch abgelaufen oder zu anderen Daten (für Hinweise).
+ * Gespeicherter Durchgang, auch abgelaufen oder zu anderen Daten.
  *
  * @return array|null
  */
 function bsi_dg_gespeichert() {
 	$dg = get_option( BSI_DURCHGANG_OPTION );
-	return is_array( $dg ) && isset( $dg['start'], $dg['datenstand'] ) ? $dg : null;
+	if ( ! is_array( $dg ) || ! isset( $dg['start'], $dg['datenstand'] ) ) {
+		return null;
+	}
+	$dg['veroeffentlicht'] = isset( $dg['veroeffentlicht'] ) && is_array( $dg['veroeffentlicht'] ) ? $dg['veroeffentlicht'] : array();
+	return $dg;
+}
+
+/**
+ * Speichert den Durchgang (ohne Autoload).
+ *
+ * @param array $dg Durchgang.
+ */
+function bsi_dg_speichern( $dg ) {
+	update_option( BSI_DURCHGANG_OPTION, $dg, false );
+}
+
+/**
+ * Warum ein gespeicherter Durchgang nicht mehr gilt ('' = gilt oder keiner gespeichert).
+ *
+ * @param array|null $dg Gespeicherter Durchgang.
+ * @return string
+ */
+function bsi_dg_grund( $dg ) {
+	if ( ! $dg ) {
+		return '';
+	}
+	if ( bsi_dg_datenstand() !== (string) $dg['datenstand'] ) {
+		return __( 'Seit dem Start des Durchgangs wurden neue Projektdaten eingespielt.', 'bebuilder-seiten-import' );
+	}
+	if ( isset( $dg['betheme'] ) && bsi_import_betheme_version() !== (string) $dg['betheme'] ) {
+		return __( 'Seit dem Start des Durchgangs hat sich die BeTheme-Version geändert.', 'bebuilder-seiten-import' );
+	}
+	$zuletzt = max( (int) $dg['start'], isset( $dg['zuletzt'] ) ? (int) $dg['zuletzt'] : 0 );
+	if ( time() - $zuletzt > BSI_DURCHGANG_DAUER ) {
+		return __( 'Der Durchgang ist abgelaufen (zwölf Stunden ohne Aktion).', 'bebuilder-seiten-import' );
+	}
+	return '';
 }
 
 /**
@@ -51,13 +89,7 @@ function bsi_dg_gespeichert() {
  */
 function bsi_dg_aktuell() {
 	$dg = bsi_dg_gespeichert();
-	if ( ! $dg ) {
-		return null;
-	}
-	if ( time() - (int) $dg['start'] > BSI_DURCHGANG_DAUER || bsi_dg_datenstand() !== (string) $dg['datenstand'] ) {
-		return null;
-	}
-	return $dg;
+	return $dg && '' === bsi_dg_grund( $dg ) ? $dg : null;
 }
 
 /**
@@ -66,14 +98,28 @@ function bsi_dg_aktuell() {
  * @return string
  */
 function bsi_dg_ungueltig_grund() {
-	$dg = bsi_dg_gespeichert();
-	if ( ! $dg || bsi_dg_aktuell() ) {
-		return '';
+	return bsi_dg_grund( bsi_dg_gespeichert() );
+}
+
+/**
+ * Veröffentlichungen eines Durchgangs, die noch nicht zurückgenommen sind.
+ *
+ * @param array|null $dg Durchgang.
+ * @return array
+ */
+function bsi_dg_offen( $dg ) {
+	return $dg ? array_values( array_filter( $dg['veroeffentlicht'], fn( $v ) => empty( $v['zurueck'] ) ) ) : array();
+}
+
+/**
+ * Merkt die letzte Aktion (die Dauer zählt ab der letzten Aktion).
+ */
+function bsi_dg_beruehrt() {
+	$dg = bsi_dg_aktuell();
+	if ( $dg ) {
+		$dg['zuletzt'] = time();
+		bsi_dg_speichern( $dg );
 	}
-	if ( bsi_dg_datenstand() !== (string) $dg['datenstand'] ) {
-		return __( 'Seit dem Start des letzten Durchgangs wurden neue Projektdaten eingespielt. Bitte einen neuen Durchgang starten.', 'bebuilder-seiten-import' );
-	}
-	return __( 'Der letzte Durchgang ist abgelaufen (nach zwölf Stunden). Bitte einen neuen Durchgang starten.', 'bebuilder-seiten-import' );
 }
 
 /**
@@ -88,6 +134,16 @@ function bsi_dg_optionen( $dg ) {
 		'globale'        => false,
 		'version_ok'     => is_array( $dg ) && ! empty( $dg['version_ok'] ),
 	);
+}
+
+/**
+ * Datum und Zeit im Format der Website.
+ *
+ * @param int $zeit Unix-Zeit.
+ * @return string
+ */
+function bsi_dg_zeit( $zeit ) {
+	return (string) wp_date( get_option( 'date_format', 'd.m.Y' ) . ' ' . get_option( 'time_format', 'H:i' ), (int) $zeit );
 }
 
 /**
@@ -162,7 +218,34 @@ function bsi_dg_hindernisse() {
 }
 
 /**
+ * Geteilte Inhalte mit Handlungsbedarf: Medien übernimmt Schritt 2 selbst (sie wirken erst über Seiten
+ * und Beiträge); Global Sections, Formulare und Header/Footer wirken sofort auf alle Seiten und
+ * gehören nicht in den Durchgang – solange einer davon offen ist, wartet Schritt 2.
+ *
+ * @return array{medien: array, fehler: array, andere: array}
+ */
+function bsi_dg_geteilte() {
+	$aus = array(
+		'medien' => array(),
+		'fehler' => array(),
+		'andere' => array(),
+	);
+	foreach ( bsi_import_geteilte_status() as $o ) {
+		if ( 'aktuell' === $o['zustand'] ) {
+			continue;
+		}
+		if ( 'medium' === $o['typ'] ) {
+			$aus[ 'fehler' === $o['zustand'] ? 'fehler' : 'medien' ][] = $o;
+		} else {
+			$aus['andere'][] = $o;
+		}
+	}
+	return $aus;
+}
+
+/**
  * Plan für Schritt 2: alle geänderten Seiten und Beiträge (wie „Nur Geänderte“), ohne geteilte Inhalte.
+ * Veröffentlichte Seiten mit „sections“ (gesperrt) gehören nicht dazu.
  *
  * @return array{ids: string[], bids: string[], plan: array}
  */
@@ -172,7 +255,7 @@ function bsi_dg_import_plan() {
 		array_filter(
 			array_map( 'strval', array_keys( $daten['seiten'] ) ),
 			function ( $id ) use ( $daten ) {
-				return ! in_array( bsi_import_seite_status( $id, $daten )['zustand'], array( 'aktuell', 'entwurf_bereit' ), true );
+				return ! in_array( bsi_import_seite_status( $id, $daten )['zustand'], array( 'aktuell', 'entwurf_bereit', 'veroeffentlicht' ), true );
 			}
 		)
 	);
@@ -185,11 +268,81 @@ function bsi_dg_import_plan() {
 }
 
 /**
- * Einträge, die bereit zum Veröffentlichen sind (Schritt 3 und 4): fertige Änderungsentwürfe und vom
+ * Schritt 2: Medien übernehmen, dann Seiten und Beiträge importieren.
+ *
+ * @param array $dg Durchgang.
+ * @return array{ok: bool, geteilte: array, seiten: array}
+ */
+function bsi_dg_importieren( $dg ) {
+	$geteilte = bsi_dg_geteilte();
+	if ( $geteilte['andere'] ) {
+		return array(
+			'ok'       => false,
+			'geteilte' => array(),
+			'seiten'   => array(
+				array(
+					'page_id'   => '',
+					'titel'     => __( 'Geteilte Inhalte', 'bebuilder-seiten-import' ),
+					'aktion'    => 'fehler',
+					'ok'        => false,
+					'meldungen' => array( __( 'Global Sections, Formulare oder Header/Footer sind geändert. Sie wirken sofort auf alle Seiten und werden unter „Erweitert“ → „Geteilte Inhalte“ übernommen; danach Schritt 2 erneut.', 'bebuilder-seiten-import' ) ),
+					'hinweise'  => array(),
+					'post_id'   => 0,
+				),
+			),
+		);
+	}
+	$medien = array();
+	foreach ( $geteilte['medien'] as $m ) {
+		$medien = array_merge(
+			$medien,
+			bsi_import_geteilte_aktualisieren(
+				array(
+					'typ'     => 'medium',
+					'kennung' => $m['kennung'],
+				)
+			)
+		);
+	}
+	$p        = bsi_dg_import_plan();
+	$ergebnis = $p['ids'] || $p['bids'] ? bsi_import_stapel( $p['ids'], bsi_dg_optionen( $dg ), $p['bids'] ) : array(
+		'ok'       => true,
+		'geteilte' => array(),
+		'seiten'   => array(),
+	);
+
+	$ergebnis['geteilte'] = $medien;
+	$ergebnis['ok']       = $ergebnis['ok'] && ! wp_list_filter( $medien, array( 'ok' => false ) );
+	bsi_import_protokolliere( 'Durchgang: Import (' . count( $medien ) . ' Medien, ' . count( $p['ids'] ) . ' Seiten, ' . count( $p['bids'] ) . ' Beiträge)', count( wp_list_filter( $ergebnis['seiten'], array( 'ok' => true ) ) ), count( $ergebnis['seiten'] ) );
+	return $ergebnis;
+}
+
+/**
+ * Ist die Adresse eines neuen Entwurfs beim Veröffentlichen frei? WordPress macht Slugs erst beim
+ * Veröffentlichen eindeutig und hängt sonst „-2“ an.
+ *
+ * @param int $post_id Post-ID des Entwurfs.
+ * @return string Leer, wenn frei; sonst Grund.
+ */
+function bsi_dg_adresse_belegt( $post_id ) {
+	$post = get_post( $post_id );
+	if ( ! $post || '' === (string) $post->post_name || ! function_exists( 'wp_unique_post_slug' ) ) {
+		return '';
+	}
+	$frei = wp_unique_post_slug( $post->post_name, $post->ID, 'publish', $post->post_type, (int) $post->post_parent );
+	if ( $frei === $post->post_name ) {
+		return '';
+	}
+	/* translators: 1: Slug, 2: Ersatz-Slug von WordPress */
+	return sprintf( __( 'Adresse „%1$s“ ist schon belegt (WordPress würde „%2$s“ vergeben). Den belegenden Eintrag umbenennen oder löschen oder den Slug in den Daten ändern.', 'bebuilder-seiten-import' ), $post->post_name, $frei );
+}
+
+/**
+ * Einträge, die bereit zum Veröffentlichen sind (Schritt 3): fertige Änderungsentwürfe und vom
  * Import angelegte, unveränderte Entwürfe neuer Seiten und Beiträge. Reihenfolge: Änderungen, dann neue
  * Seiten (Elternseiten zuerst), dann neue Beiträge.
  *
- * @return array<int, array{schluessel: string, typ: string, art: string, kennung: string, titel: string, post_id: int, ziel: int, geaendert: string[], pfad: string}>
+ * @return array<int, array{schluessel: string, typ: string, art: string, kennung: string, titel: string, post_id: int, ziel: int, geaendert: string[], pfad: string, problem: string}>
  */
 function bsi_dg_freigabe_liste() {
 	$daten = bsi_gen_daten();
@@ -209,6 +362,7 @@ function bsi_dg_freigabe_liste() {
 			'ziel'       => (int) $st['ziel'],
 			'geaendert'  => $st['unterschiede'],
 			'pfad'       => bsi_aend_pfad( $st['ziel'] ),
+			'problem'    => '',
 		);
 	}
 	$seiten = array();
@@ -230,6 +384,7 @@ function bsi_dg_freigabe_liste() {
 				'ziel'       => (int) $st['post_id'],
 				'geaendert'  => array(),
 				'pfad'       => '/' . ( bsi_projekt( 'startseite' ) === $page_id ? '' : bsi_import_pfad( $daten['seiten'][ $page_id ] ) ),
+				'problem'    => bsi_dg_adresse_belegt( (int) $st['post_id'] ),
 			);
 		}
 	}
@@ -250,6 +405,7 @@ function bsi_dg_freigabe_liste() {
 				'ziel'       => (int) $st['post_id'],
 				'geaendert'  => array(),
 				'pfad'       => ( is_array( $b ) && isset( $b['typ'] ) ? (string) $b['typ'] : '' ) . ': ' . ( is_array( $b ) && isset( $b['slug'] ) ? (string) $b['slug'] : '' ),
+				'problem'    => bsi_dg_adresse_belegt( (int) $st['post_id'] ),
 			);
 		}
 	}
@@ -257,7 +413,8 @@ function bsi_dg_freigabe_liste() {
 }
 
 /**
- * Startet einen Durchgang.
+ * Startet einen Durchgang. Ein offener Durchgang wird nie ersetzt; nicht zurückgenommene
+ * Veröffentlichungen eines abgelaufenen Durchgangs übernimmt der neue.
  *
  * @param bool $backup_bestaetigt Häkchen „Backup von heute ist vorhanden“.
  * @return string Leer bei Erfolg, sonst Grund.
@@ -269,48 +426,118 @@ function bsi_dg_starten( $backup_bestaetigt ) {
 	if ( ! bsi_import_betheme_bereit() ) {
 		return __( 'BeTheme ist nicht aktiv.', 'bebuilder-seiten-import' );
 	}
-	$hindernisse = bsi_dg_hindernisse();
-	if ( $hindernisse ) {
+	$offen = bsi_dg_aktuell();
+	if ( $offen ) {
+		/* translators: 1: Zeit, 2: Benutzer */
+		return sprintf( __( 'Es läuft bereits ein Durchgang (gestartet %1$s von %2$s). Seite neu laden und dort weitermachen.', 'bebuilder-seiten-import' ), bsi_dg_zeit( (int) $offen['start'] ), (string) $offen['nutzer'] );
+	}
+	if ( bsi_dg_hindernisse() ) {
 		return __( 'Durchgang nicht gestartet: In WordPress wurde seit dem letzten Abgleich von Hand geändert. Bitte den Inhalte-Export herunterladen und abgleichen lassen.', 'bebuilder-seiten-import' );
 	}
-	$backup = bsi_dg_backup_frisch() || $backup_bestaetigt;
-	if ( ! $backup ) {
+	if ( ! bsi_dg_backup_frisch() && ! $backup_bestaetigt ) {
 		return __( 'Durchgang nicht gestartet: Kein Backup der letzten 24 Stunden gefunden. Bitte ein Backup erstellen und bestätigen.', 'bebuilder-seiten-import' );
 	}
 	$nutzer = wp_get_current_user();
-	update_option(
-		BSI_DURCHGANG_OPTION,
+	bsi_dg_speichern(
 		array(
 			'start'           => time(),
+			'zuletzt'         => time(),
 			'nutzer'          => $nutzer && isset( $nutzer->display_name ) ? (string) $nutzer->display_name : '',
 			'datenstand'      => bsi_dg_datenstand(),
 			'betheme'         => bsi_import_betheme_version(),
 			'version_ok'      => true,
 			'backup'          => true,
-			'importiert'      => 0,
-			'veroeffentlicht' => array(),
-		),
-		false
+			'veroeffentlicht' => bsi_dg_offen( bsi_dg_gespeichert() ),
+		)
 	);
 	bsi_import_protokolliere( 'Durchgang gestartet', 1, 1 );
 	return '';
 }
 
 /**
- * Veröffentlicht einen vom Import angelegten Entwurf einer neuen Seite oder eines neuen Beitrags.
- * Beiträge erhalten das aktuelle Datum. Der Stand wird danach neu gemerkt (Grundlage für spätere
- * Änderungsentwürfe).
+ * Hält eine Veröffentlichung im offenen Durchgang fest (für „Durchgang rückgängig“).
  *
- * @param int $post_id Post-ID.
- * @return string Leer bei Erfolg, sonst Grund.
+ * @param array $eintrag typ, art, kennung, titel, post_id, stand, stand_vor, vorher.
  */
-function bsi_dg_neu_veroeffentlichen( $post_id ) {
-	$post = get_post( $post_id );
+function bsi_dg_merken( $eintrag ) {
+	$dg = bsi_dg_aktuell();
+	if ( ! $dg ) {
+		return;
+	}
+	$eintrag['zurueck']      = false;
+	$dg['veroeffentlicht'][] = $eintrag;
+	$dg['zuletzt']           = time();
+	bsi_dg_speichern( $dg );
+}
+
+/**
+ * Überträgt einen Änderungsentwurf und hält ihn im Durchgang fest (auch für „Erweitert“).
+ * Die Sicherung des Stands davor wird im Durchgang mitgeführt, damit „Durchgang rückgängig“ auch nach
+ * mehreren Veröffentlichungen desselben Eintrags den richtigen Stand herstellt.
+ *
+ * @param string $art      seite oder beitrag.
+ * @param string $kennung  Kennung.
+ * @param string $titel    Titel für Meldungen.
+ * @param array  $optionen Optionen.
+ * @return array{ok: bool, meldungen: string[], hinweise: string[], post_id: int}
+ */
+function bsi_dg_aenderung_veroeffentlichen( $art, $kennung, $titel, $optionen ) {
+	$liste   = 'seite' === $art ? 'seiten' : 'beitraege';
+	$daten   = bsi_gen_daten();
+	$eintrag = isset( $daten[ $liste ][ $kennung ] ) ? $daten[ $liste ][ $kennung ] : array();
+	$ziel    = bsi_aend_ziel_id( $art, $kennung, $eintrag );
+	$vor     = $ziel ? bsi_aend_stand( $ziel ) : '';
+	$erg     = bsi_aend_veroeffentlichen( $art, $kennung, $optionen );
+	if ( $erg['ok'] && $ziel ) {
+		bsi_dg_merken(
+			array(
+				'typ'       => 'aenderung',
+				'art'       => $art,
+				'kennung'   => $kennung,
+				'titel'     => $titel,
+				'post_id'   => (int) $ziel,
+				'stand'     => bsi_aend_stand( $ziel ),
+				'stand_vor' => $vor,
+				'vorher'    => get_post_meta( $ziel, bsi_meta( 'bestand_vorher' ), true ),
+			)
+		);
+	}
+	return $erg;
+}
+
+/**
+ * Veröffentlicht einen vom Import angelegten Entwurf einer neuen Seite oder eines neuen Beitrags.
+ * Abgelehnt, wenn die Adresse belegt ist oder die Elternseite nicht veröffentlicht ist. Beiträge erhalten
+ * das aktuelle Datum; Startseite und 404-Seite des Projekts werden danach festgelegt. Der Stand wird
+ * neu gemerkt (Grundlage für spätere Änderungsentwürfe).
+ *
+ * @param array $z Eintrag der Freigabeliste.
+ * @return array{ok: bool, meldungen: string[], hinweise: string[], post_id: int}
+ */
+function bsi_dg_neu_veroeffentlichen( $z ) {
+	$erg  = array(
+		'ok'        => false,
+		'meldungen' => array(),
+		'hinweise'  => array(),
+		'post_id'   => (int) $z['post_id'],
+	);
+	$post = get_post( $z['post_id'] );
 	if ( ! $post || 'draft' !== $post->post_status ) {
-		return __( 'Kein Entwurf (mehr).', 'bebuilder-seiten-import' );
+		$erg['meldungen'][] = __( 'Kein Entwurf (mehr).', 'bebuilder-seiten-import' );
+		return $erg;
+	}
+	$belegt = bsi_dg_adresse_belegt( $post->ID );
+	if ( '' !== $belegt ) {
+		$erg['meldungen'][] = $belegt;
+		return $erg;
+	}
+	if ( $post->post_parent && 'publish' !== get_post_status( $post->post_parent ) ) {
+		/* translators: %s: Titel der Elternseite */
+		$erg['meldungen'][] = sprintf( __( 'Die Elternseite „%s“ ist nicht veröffentlicht. Bitte mit auswählen (sie wird zuerst veröffentlicht).', 'bebuilder-seiten-import' ), get_the_title( $post->post_parent ) );
+		return $erg;
 	}
 	$werte = array(
-		'ID'          => (int) $post_id,
+		'ID'          => (int) $post->ID,
 		'post_status' => 'publish',
 	);
 	if ( 'page' !== $post->post_type ) {
@@ -320,49 +547,50 @@ function bsi_dg_neu_veroeffentlichen( $post_id ) {
 	}
 	$r = wp_update_post( $werte, true );
 	if ( is_wp_error( $r ) ) {
-		return __( 'Veröffentlichen fehlgeschlagen:', 'bebuilder-seiten-import' ) . ' ' . $r->get_error_message();
+		$erg['meldungen'][] = __( 'Veröffentlichen fehlgeschlagen:', 'bebuilder-seiten-import' ) . ' ' . $r->get_error_message();
+		return $erg;
 	}
-	clean_post_cache( $post_id );
-	update_post_meta( $post_id, bsi_meta( 'stand' ), bsi_aend_stand( $post_id ) );
-	return '';
+	clean_post_cache( $post->ID );
+	if ( 'seite' === $z['art'] ) {
+		bsi_import_sonderseiten( $z['kennung'], $post->ID, $erg );
+	}
+	$stand = bsi_aend_stand( $post->ID );
+	update_post_meta( $post->ID, bsi_meta( 'stand' ), $stand );
+	bsi_dg_merken(
+		array(
+			'typ'       => 'neu',
+			'art'       => $z['art'],
+			'kennung'   => $z['kennung'],
+			'titel'     => $z['titel'],
+			'post_id'   => (int) $post->ID,
+			'stand'     => $stand,
+			'stand_vor' => '',
+			'vorher'    => null,
+		)
+	);
+	$erg['ok']          = true;
+	$erg['meldungen'][] = __( 'Neu veröffentlicht.', 'bebuilder-seiten-import' );
+	return $erg;
 }
 
 /**
- * Schritt 4: veröffentlicht die gewählten Einträge der Freigabeliste.
+ * Schritt 3: veröffentlicht die gewählten Einträge der Freigabeliste. Gewählte Einträge, die nicht
+ * (mehr) bereit sind, erscheinen als „nicht veröffentlicht“.
  *
  * @param string[] $auswahl Schlüssel aus bsi_dg_freigabe_liste().
  * @return array{ok: bool, geteilte: array, seiten: array}
  */
 function bsi_dg_veroeffentlichen( $auswahl ) {
-	$dg       = bsi_dg_aktuell();
-	$optionen = bsi_dg_optionen( $dg );
+	$optionen = bsi_dg_optionen( bsi_dg_aktuell() );
 	$zeilen   = array();
+	$gefunden = array();
 	foreach ( bsi_dg_freigabe_liste() as $z ) {
 		if ( ! in_array( $z['schluessel'], $auswahl, true ) ) {
 			continue;
 		}
-		if ( 'aenderung' === $z['typ'] ) {
-			$erg = bsi_aend_veroeffentlichen( $z['art'], $z['kennung'], $optionen );
-		} else {
-			$fehler = bsi_dg_neu_veroeffentlichen( $z['post_id'] );
-			$erg    = array(
-				'ok'        => '' === $fehler,
-				'meldungen' => array( '' === $fehler ? __( 'Neu veröffentlicht.', 'bebuilder-seiten-import' ) : $fehler ),
-				'hinweise'  => array(),
-				'post_id'   => $z['post_id'],
-			);
-		}
-		if ( $erg['ok'] && $dg ) {
-			$dg['veroeffentlicht'][] = array(
-				'typ'     => $z['typ'],
-				'art'     => $z['art'],
-				'kennung' => $z['kennung'],
-				'titel'   => $z['titel'],
-				'post_id' => (int) $z['ziel'],
-				'stand'   => bsi_aend_stand( (int) $z['ziel'] ),
-				'zurueck' => false,
-			);
-		}
+		$gefunden[] = $z['schluessel'];
+		$erg        = 'aenderung' === $z['typ'] ? bsi_dg_aenderung_veroeffentlichen( $z['art'], $z['kennung'], $z['titel'], $optionen ) : bsi_dg_neu_veroeffentlichen( $z );
+
 		$erg['art']     = $z['art'];
 		$erg['page_id'] = $z['kennung'];
 		$erg['titel']   = $z['titel'];
@@ -370,8 +598,17 @@ function bsi_dg_veroeffentlichen( $auswahl ) {
 		$erg['post_id'] = (int) $z['ziel'];
 		$zeilen[]       = $erg;
 	}
-	if ( $dg ) {
-		update_option( BSI_DURCHGANG_OPTION, $dg, false );
+	foreach ( array_diff( $auswahl, $gefunden ) as $rest ) {
+		$zeilen[] = array(
+			'art'       => '',
+			'page_id'   => (string) $rest,
+			'titel'     => (string) $rest,
+			'aktion'    => 'veroeffentlichen',
+			'ok'        => false,
+			'meldungen' => array( __( 'Nicht mehr bereit (inzwischen geändert oder veröffentlicht). Seite neu laden.', 'bebuilder-seiten-import' ) ),
+			'hinweise'  => array(),
+			'post_id'   => 0,
+		);
 	}
 	$ok = count( wp_list_filter( $zeilen, array( 'ok' => true ) ) );
 	bsi_import_protokolliere( 'Durchgang: veröffentlicht (' . implode( ', ', wp_list_pluck( $zeilen, 'page_id' ) ) . ')', $ok, count( $zeilen ) );
@@ -383,14 +620,15 @@ function bsi_dg_veroeffentlichen( $auswahl ) {
 }
 
 /**
- * Macht alle in diesem Durchgang veröffentlichten Einträge rückgängig (neueste zuerst): Änderungen
- * erhalten den vorherigen Stand zurück, neue Einträge werden wieder Entwurf. Übersprungen wird, was
- * seitdem anders geändert wurde.
+ * Macht alle im Durchgang veröffentlichten Einträge rückgängig (neueste zuerst), auch wenn der
+ * Durchgang abgelaufen ist: Änderungen erhalten den Stand vor ihrer Veröffentlichung zurück, neue
+ * Einträge werden wieder Entwurf. Übersprungen wird, was seitdem anders geändert wurde, und eine
+ * Elternseite, solange veröffentlichte Unterseiten bleiben.
  *
  * @return array{ok: bool, geteilte: array, seiten: array}
  */
 function bsi_dg_rueckgaengig() {
-	$dg     = bsi_dg_aktuell();
+	$dg     = bsi_dg_gespeichert();
 	$zeilen = array();
 	if ( ! $dg ) {
 		return array(
@@ -404,11 +642,34 @@ function bsi_dg_rueckgaengig() {
 		if ( ! empty( $v['zurueck'] ) ) {
 			continue;
 		}
-		$id = (int) $v['post_id'];
-		if ( bsi_aend_stand( $id ) !== (string) $v['stand'] ) {
+		$id     = (int) $v['post_id'];
+		$stand  = bsi_aend_stand( $id );
+		$fehler = '';
+		$text   = '';
+		if ( 'aenderung' === $v['typ'] && '' !== (string) $v['stand_vor'] && $stand === (string) $v['stand_vor'] ) {
+			$text = __( 'Bereits auf dem Stand davor.', 'bebuilder-seiten-import' );
+		} elseif ( 'neu' === $v['typ'] && 'draft' === get_post_status( $id ) ) {
+			$text = __( 'Bereits Entwurf.', 'bebuilder-seiten-import' );
+		} elseif ( $stand !== (string) $v['stand'] ) {
 			$fehler = __( 'Seit der Veröffentlichung geändert; nicht zurückgesetzt.', 'bebuilder-seiten-import' );
 		} elseif ( 'aenderung' === $v['typ'] ) {
+			if ( is_array( $v['vorher'] ) ) {
+				update_post_meta( $id, bsi_meta( 'bestand_vorher' ), wp_slash( $v['vorher'] ) );
+			}
 			$fehler = bsi_aend_wiederherstellen( $id );
+			$text   = __( 'Vorheriger Stand wiederhergestellt.', 'bebuilder-seiten-import' );
+		} elseif ( 'page' === get_post_type( $id ) && ( (int) get_option( 'page_on_front' ) === $id || (string) bsi_import_option_404_wert() === (string) $id ) ) {
+			$fehler = __( 'Ist als Start- oder 404-Seite eingestellt; bleibt veröffentlicht.', 'bebuilder-seiten-import' );
+		} elseif ( get_posts(
+			array(
+				'post_type'      => (string) get_post_type( $id ),
+				'post_parent'    => $id,
+				'post_status'    => 'publish',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+			)
+		) ) {
+			$fehler = __( 'Hat veröffentlichte Unterseiten; bleibt veröffentlicht.', 'bebuilder-seiten-import' );
 		} else {
 			$r      = wp_update_post(
 				array(
@@ -418,6 +679,7 @@ function bsi_dg_rueckgaengig() {
 				true
 			);
 			$fehler = is_wp_error( $r ) ? $r->get_error_message() : '';
+			$text   = __( 'Wieder Entwurf.', 'bebuilder-seiten-import' );
 		}
 		if ( '' === $fehler ) {
 			$dg['veroeffentlicht'][ $i ]['zurueck'] = true;
@@ -428,12 +690,12 @@ function bsi_dg_rueckgaengig() {
 			'titel'     => $v['titel'],
 			'aktion'    => 'zurueck',
 			'ok'        => '' === $fehler,
-			'meldungen' => array( '' === $fehler ? ( 'aenderung' === $v['typ'] ? __( 'Vorheriger Stand wiederhergestellt.', 'bebuilder-seiten-import' ) : __( 'Wieder Entwurf.', 'bebuilder-seiten-import' ) ) : $fehler ),
+			'meldungen' => array( '' === $fehler ? $text : $fehler ),
 			'hinweise'  => array(),
 			'post_id'   => $id,
 		);
 	}
-	update_option( BSI_DURCHGANG_OPTION, $dg, false );
+	bsi_dg_speichern( $dg );
 	$ok = count( wp_list_filter( $zeilen, array( 'ok' => true ) ) );
 	bsi_import_protokolliere( 'Durchgang rückgängig', $ok, count( $zeilen ) );
 	return array(
@@ -444,13 +706,11 @@ function bsi_dg_rueckgaengig() {
 }
 
 /**
- * Beendet den Durchgang.
+ * Beendet den Durchgang (auch einen abgelaufenen).
  */
 function bsi_dg_beenden() {
-	$dg = bsi_dg_gespeichert();
 	delete_option( BSI_DURCHGANG_OPTION );
 	bsi_import_protokolliere( 'Durchgang abgeschlossen', 1, 1 );
-	return $dg;
 }
 
 /**
@@ -460,10 +720,10 @@ function bsi_dg_beenden() {
  * @return string
  */
 function bsi_dg_was( $z ) {
-	$diff = preg_match( '/\(geändert: ([^)]*)\)/u', (string) $z['grund'], $m ) ? ' (' . __( 'geändert:', 'bebuilder-seiten-import' ) . ' ' . $m[1] . ')' : '';
+	$diff = ! empty( $z['unterschiede'] ) ? ' (' . __( 'geändert:', 'bebuilder-seiten-import' ) . ' ' . implode( ', ', $z['unterschiede'] ) . ')' : '';
 	switch ( $z['aktion'] ) {
 		case 'entwurf':
-			return 0 === strpos( (string) $z['grund'], 'Website entspricht' ) ? __( 'Überflüssigen Änderungsentwurf löschen', 'bebuilder-seiten-import' ) : __( 'Änderungsentwurf', 'bebuilder-seiten-import' ) . $diff;
+			return ! empty( $z['loeschen'] ) ? __( 'Überflüssigen Änderungsentwurf löschen', 'bebuilder-seiten-import' ) : __( 'Änderungsentwurf', 'bebuilder-seiten-import' ) . $diff;
 		case 'anlegen':
 			return __( 'Neu, als Entwurf', 'bebuilder-seiten-import' );
 		case 'aktualisieren':
@@ -476,30 +736,83 @@ function bsi_dg_was( $z ) {
 }
 
 /**
+ * Formular mit Nonce für einen Schritt (Anfang; schließen mit </form>).
+ *
+ * @param string $ziel Formularziel (bereits escaped).
+ */
+function bsi_dg_formular( $ziel ) {
+	echo '<form method="post" action="' . $ziel . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
+	wp_nonce_field( 'bsi_import' );
+	echo '<input type="hidden" name="action" value="bsi_import">';
+}
+
+/**
+ * Kopf eines Schritts; der Zustand steht auch als Text in der Überschrift.
+ *
+ * @param int    $nr      Nummer.
+ * @param string $titel   Titel.
+ * @param string $zustand aktiv, fertig oder ''.
+ */
+function bsi_dg_schritt( $nr, $titel, $zustand ) {
+	echo '<section class="bsi-schritt' . ( '' !== $zustand ? ' bsi-schritt--' . esc_attr( $zustand ) : '' ) . '"><h3><span class="bsi-nr">' . (int) $nr . '</span> ' . esc_html( $titel ) . ( 'fertig' === $zustand ? ' <span class="bsi-erledigt">' . esc_html__( '– erledigt', 'bebuilder-seiten-import' ) . '</span>' : '' ) . '</h3>';
+}
+
+/**
+ * Knöpfe „Durchgang rückgängig“ und „Durchgang abschließen“ bzw. „beenden“.
+ *
+ * @param int  $offen        Zahl rücknehmbarer Veröffentlichungen.
+ * @param bool $abschliessen Abschließen als Hauptknopf (sonst als Link mit Rückfrage).
+ */
+function bsi_dg_abschluss_knoepfe( $offen, $abschliessen ) {
+	if ( $offen ) {
+		/* translators: %d: Anzahl */
+		echo '<button class="button" name="bsi_aktion" value="durchgang_rueckgaengig"' . bsi_admin_rueckfrage( __( 'Alle in diesem Durchgang veröffentlichten Einträge auf den Stand davor zurücksetzen (neue wieder als Entwurf)? Wirkt sofort live.', 'bebuilder-seiten-import' ) ) . '>' . esc_html( sprintf( _n( 'Durchgang rückgängig (%d Veröffentlichung)', 'Durchgang rückgängig (%d Veröffentlichungen)', $offen, 'bebuilder-seiten-import' ), $offen ) ) . '</button> '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+	}
+	if ( $abschliessen ) {
+		echo '<button class="button button-primary" name="bsi_aktion" value="durchgang_ende">' . esc_html__( 'Durchgang abschließen', 'bebuilder-seiten-import' ) . '</button>';
+		return;
+	}
+	echo '<button class="button-link" name="bsi_aktion" value="durchgang_ende"' . bsi_admin_rueckfrage( __( 'Durchgang jetzt beenden? Bereits importierte Entwürfe bleiben erhalten; Rückgängig ist danach nicht mehr möglich.', 'bebuilder-seiten-import' ) ) . '>' . esc_html__( 'Durchgang beenden', 'bebuilder-seiten-import' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+}
+
+/**
  * Bereich „Durchgang“ oben auf der Werkzeugseite.
  *
  * @param string $ziel Formularziel (bereits escaped).
  */
 function bsi_dg_bereich( $ziel ) {
-	$dg      = bsi_dg_aktuell();
-	$offen   = (bool) $dg;
-	$grund   = bsi_dg_ungueltig_grund();
-	$version = bsi_import_betheme_version();
+	$dg          = bsi_dg_aktuell();
+	$offen       = (bool) $dg;
+	$gespeichert = bsi_dg_gespeichert();
+	$grund       = bsi_dg_ungueltig_grund();
+	$version     = bsi_import_betheme_version();
 
 	echo '<div class="bsi-dg">';
 	echo '<h2>' . esc_html__( 'Durchgang', 'bebuilder-seiten-import' ) . '</h2>';
 	if ( '' !== $grund ) {
-		echo '<div class="notice notice-warning inline"><p>' . esc_html( $grund ) . '</p></div>';
+		$rest = count( bsi_dg_offen( $gespeichert ) );
+		echo '<div class="notice notice-warning inline"><p>' . esc_html( $grund ) . ' ';
+		if ( $rest ) {
+			/* translators: %d: Anzahl */
+			echo esc_html( sprintf( _n( '%d Veröffentlichung lässt sich noch zurücknehmen; ein neuer Durchgang übernimmt sie.', '%d Veröffentlichungen lassen sich noch zurücknehmen; ein neuer Durchgang übernimmt sie.', $rest, 'bebuilder-seiten-import' ), $rest ) ) . '</p>';
+			bsi_dg_formular( $ziel );
+			echo '<p>';
+			bsi_dg_abschluss_knoepfe( $rest, false );
+			echo '</p></form>';
+		} else {
+			echo esc_html__( 'Bitte einen neuen Durchgang starten.', 'bebuilder-seiten-import' ) . '</p>';
+		}
+		echo '</div>';
 	}
 
 	// Schritt 1: Starten.
-	echo '<section class="bsi-schritt' . ( $offen ? ' bsi-schritt--fertig' : ' bsi-schritt--aktiv' ) . '"><h3><span class="bsi-nr">1</span> ' . esc_html__( 'Durchgang starten', 'bebuilder-seiten-import' ) . '</h3>';
+	bsi_dg_schritt( 1, __( 'Durchgang starten', 'bebuilder-seiten-import' ), $offen ? 'fertig' : 'aktiv' );
 	if ( $offen ) {
-		echo '<p>✓ ' . esc_html(
+		echo '<p>' . esc_html(
 			sprintf(
 				/* translators: 1: Zeit, 2: Benutzer */
-				__( 'Gestartet %1$s von %2$s. Gilt bis zum Abschließen, höchstens zwölf Stunden.', 'bebuilder-seiten-import' ),
-				wp_date( 'd.m.Y H:i', (int) $dg['start'] ),
+				__( 'Gestartet %1$s von %2$s. Gilt bis zum Abschließen; nach zwölf Stunden ohne Aktion endet er.', 'bebuilder-seiten-import' ),
+				bsi_dg_zeit( (int) $dg['start'] ),
 				(string) $dg['nutzer']
 			)
 		) . '</p>';
@@ -510,21 +823,24 @@ function bsi_dg_bereich( $ziel ) {
 			foreach ( $hindernisse as $h ) {
 				echo '<li>' . esc_html( $h['titel'] . ': ' . $h['grund'] ) . '</li>';
 			}
-			echo '</ul><p><a class="button button-primary" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export herunterladen', 'bebuilder-seiten-import' ) . '</a> ' . esc_html__( 'und abgleichen lassen; danach mit neuen Projektdaten starten.', 'bebuilder-seiten-import' ) . '</p></div>';
+			echo '</ul><p><a class="button button-primary" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export herunterladen', 'bebuilder-seiten-import' ) . '</a> ' . esc_html__( 'und abgleichen lassen; danach mit den neuen Projektdaten starten.', 'bebuilder-seiten-import' ) . '</p></div>';
 		} else {
 			echo '<p>' . esc_html__( 'Prüft, ob WordPress den Projektdaten entspricht, und merkt sich die Bestätigungen für diesen Durchgang.', 'bebuilder-seiten-import' ) . '</p>';
-			echo '<form method="post" action="' . $ziel . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
-			wp_nonce_field( 'bsi_import' );
-			echo '<input type="hidden" name="action" value="bsi_import"><ul class="bsi-pruefung">';
+			bsi_dg_formular( $ziel );
+			echo '<ul class="bsi-pruefung">';
 			echo '<li>✓ ' . esc_html__( 'Keine Handänderungen seit dem letzten Abgleich.', 'bebuilder-seiten-import' ) . '</li>';
 			$backup = bsi_dg_letztes_backup();
 			if ( bsi_dg_backup_frisch() ) {
-				echo '<li>✓ ' . esc_html( sprintf( /* translators: %s: Zeit */ __( 'Letztes Backup: %s', 'bebuilder-seiten-import' ), wp_date( 'd.m.Y H:i', $backup ) ) ) . '</li>';
+				/* translators: %s: Zeit */
+				echo '<li>✓ ' . esc_html( sprintf( __( 'Letztes Backup: %s', 'bebuilder-seiten-import' ), bsi_dg_zeit( $backup ) ) ) . '</li>';
 			} else {
-				echo '<li><label><input type="checkbox" name="bsi_backup" value="1" required> ' . esc_html( $backup ? sprintf( /* translators: %s: Zeit */ __( 'Letztes Backup: %s. Ein neues Backup ist erstellt.', 'bebuilder-seiten-import' ), wp_date( 'd.m.Y H:i', $backup ) ) : __( 'Ein Backup von heute ist erstellt.', 'bebuilder-seiten-import' ) ) . '</label></li>';
+				/* translators: %s: Zeit */
+				$text = $backup ? sprintf( __( 'Letztes Backup: %s. Ein neues Backup ist erstellt.', 'bebuilder-seiten-import' ), bsi_dg_zeit( $backup ) ) : __( 'Ein Backup von heute ist erstellt.', 'bebuilder-seiten-import' );
+				echo '<li><label><input type="checkbox" name="bsi_backup" value="1" required> ' . esc_html( $text ) . '</label></li>';
 			}
 			if ( BSI_BETHEME_GETESTET !== $version ) {
-				echo '<li>' . esc_html( sprintf( /* translators: 1: installierte Version, 2: getestete Version */ __( 'BeTheme %1$s (getestet: %2$s): Mit dem Start wird diese Version für den Durchgang bewusst verwendet.', 'bebuilder-seiten-import' ), $version, BSI_BETHEME_GETESTET ) ) . '</li>';
+				/* translators: 1: installierte Version, 2: getestete Version */
+				echo '<li>' . esc_html( sprintf( __( 'BeTheme %1$s (getestet: %2$s): Mit dem Start wird diese Version für den Durchgang bewusst verwendet.', 'bebuilder-seiten-import' ), $version, BSI_BETHEME_GETESTET ) ) . '</li>';
 			}
 			echo '</ul><button class="button button-primary button-hero" name="bsi_aktion" value="durchgang_start">' . esc_html__( 'Durchgang starten', 'bebuilder-seiten-import' ) . '</button></form>';
 		}
@@ -533,93 +849,99 @@ function bsi_dg_bereich( $ziel ) {
 
 	// Schritt 2: Importieren.
 	$plan      = $offen ? bsi_dg_import_plan() : array( 'plan' => array() );
-	$schreiben = array_values(
-		array_filter(
-			$plan['plan'],
-			function ( $z ) {
-				return in_array( $z['aktion'], array( 'anlegen', 'aktualisieren', 'entwurf' ), true );
-			}
-		)
+	$geteilte  = $offen ? bsi_dg_geteilte() : array(
+		'medien' => array(),
+		'fehler' => array(),
+		'andere' => array(),
 	);
-	$andere    = array_values(
-		array_filter(
-			$plan['plan'],
-			function ( $z ) {
-				return in_array( $z['aktion'], array( 'gesperrt', 'fehler' ), true );
-			}
-		)
-	);
-	echo '<section class="bsi-schritt' . ( $offen && $schreiben ? ' bsi-schritt--aktiv' : ( $offen && ! $andere ? ' bsi-schritt--fertig' : '' ) ) . '"><h3><span class="bsi-nr">2</span> ' . esc_html__( 'Änderungen importieren', 'bebuilder-seiten-import' ) . '</h3>';
+	$schreiben = array_values( array_filter( $plan['plan'], fn( $z ) => in_array( $z['aktion'], array( 'anlegen', 'aktualisieren', 'entwurf' ), true ) ) );
+	$andere    = array_values( array_filter( $plan['plan'], fn( $z ) => in_array( $z['aktion'], array( 'gesperrt', 'fehler' ), true ) ) );
+	$zu_tun    = count( $schreiben ) + count( $geteilte['medien'] );
+	$hinweise  = $andere || $geteilte['fehler'] || $geteilte['andere'];
+	bsi_dg_schritt( 2, __( 'Änderungen importieren', 'bebuilder-seiten-import' ), $offen ? ( $zu_tun || $hinweise ? 'aktiv' : 'fertig' ) : '' );
 	if ( ! $offen ) {
 		echo '<p class="description">' . esc_html__( 'Nach dem Start.', 'bebuilder-seiten-import' ) . '</p>';
-	} elseif ( ! $schreiben && ! $andere ) {
-		echo '<p>✓ ' . esc_html__( 'Alles importiert: WordPress enthält alle Änderungen der Projektdaten (als Entwurf oder live).', 'bebuilder-seiten-import' ) . '</p>';
+	} elseif ( ! $zu_tun && ! $hinweise ) {
+		echo '<p>' . esc_html__( 'Alles importiert: WordPress enthält alle Änderungen der Projektdaten (als Entwurf oder live).', 'bebuilder-seiten-import' ) . '</p>';
 	} else {
 		echo '<p>' . esc_html__( 'Veröffentlichte Inhalte ändert der Import nicht direkt: Er legt Entwürfe an. Live geht erst Schritt 3.', 'bebuilder-seiten-import' ) . '</p>';
+		if ( $geteilte['andere'] ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Geteilte Inhalte (Global Sections, Formulare, Header/Footer) sind geändert. Sie wirken sofort auf alle Seiten und werden daher nicht im Durchgang übernommen: unter „Erweitert“ → „Geteilte Inhalte“ aktualisieren, dann hier weiter.', 'bebuilder-seiten-import' ) . '</p></div>';
+		}
 		bsi_admin_tabelle_auf( __( 'Zu importieren', 'bebuilder-seiten-import' ) );
-		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Inhalt', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Adresse', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Was passiert', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
+		echo '<table class="widefat striped bsi-dg-tabelle"><thead><tr><th>' . esc_html__( 'Inhalt', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Was passiert', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
+		foreach ( array_merge( $geteilte['medien'], $geteilte['fehler'] ) as $m ) {
+			if ( 'fehler' === $m['zustand'] ) {
+				$was = __( 'Fehler: Datei fehlt oder Pfad unzulässig', 'bebuilder-seiten-import' );
+			} else {
+				$was = 'neu' === $m['zustand'] ? __( 'In die Mediathek übernehmen', 'bebuilder-seiten-import' ) : __( 'In der Mediathek aktualisieren', 'bebuilder-seiten-import' );
+			}
+			echo '<tr><td><strong>' . esc_html( $m['titel'] ) . '</strong><br><span class="description">' . esc_html__( 'Medium', 'bebuilder-seiten-import' ) . '</span></td><td>' . esc_html( $was ) . '</td></tr>';
+		}
 		foreach ( array_merge( $schreiben, $andere ) as $z ) {
-			echo '<tr><td><strong>' . esc_html( $z['titel'] ) . '</strong></td><td><code>' . esc_html( $z['pfad'] ) . '</code></td><td>' . esc_html( bsi_dg_was( $z ) ) . '</td></tr>';
+			echo '<tr><td><strong>' . esc_html( $z['titel'] ) . '</strong><br><code>' . esc_html( $z['pfad'] ) . '</code></td><td>' . esc_html( bsi_dg_was( $z ) ) . '</td></tr>';
 		}
 		echo '</tbody></table></div>';
-		if ( $schreiben ) {
-			echo '<form method="post" action="' . $ziel . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
-			wp_nonce_field( 'bsi_import' );
-			echo '<input type="hidden" name="action" value="bsi_import"><p><button class="button button-primary button-hero" name="bsi_aktion" value="durchgang_import">' . esc_html( sprintf( /* translators: %d: Anzahl */ _n( '%d Änderung importieren', '%d Änderungen importieren', count( $schreiben ), 'bebuilder-seiten-import' ), count( $schreiben ) ) ) . '</button></p></form>';
+		if ( $zu_tun && ! $geteilte['andere'] ) {
+			bsi_dg_formular( $ziel );
+			/* translators: %d: Anzahl */
+			echo '<p><button class="button button-primary button-hero" name="bsi_aktion" value="durchgang_import">' . esc_html( sprintf( _n( '%d Änderung importieren', '%d Änderungen importieren', $zu_tun, 'bebuilder-seiten-import' ), $zu_tun ) ) . '</button></p></form>';
 		}
 	}
 	echo '</section>';
 
-	// Schritt 3 und 4: Prüfen und veröffentlichen.
+	// Schritt 3: Prüfen und veröffentlichen.
 	$freigabe = $offen ? bsi_dg_freigabe_liste() : array();
-	echo '<section class="bsi-schritt' . ( $offen && ! $schreiben && $freigabe ? ' bsi-schritt--aktiv' : '' ) . '"><h3><span class="bsi-nr">3</span> ' . esc_html__( 'Vorschau prüfen und veröffentlichen', 'bebuilder-seiten-import' ) . '</h3>';
+	$waehlbar = array_filter( $freigabe, fn( $z ) => '' === $z['problem'] );
+	$live     = $offen ? bsi_dg_offen( $dg ) : array();
+	if ( $offen && $waehlbar ) {
+		$zustand3 = $zu_tun ? '' : 'aktiv';
+	} else {
+		$zustand3 = $offen && $live && ! $zu_tun ? 'fertig' : '';
+	}
+	bsi_dg_schritt( 3, __( 'Vorschau prüfen und veröffentlichen', 'bebuilder-seiten-import' ), $zustand3 );
 	if ( ! $offen ) {
 		echo '<p class="description">' . esc_html__( 'Nach dem Import.', 'bebuilder-seiten-import' ) . '</p>';
 	} elseif ( ! $freigabe ) {
 		echo '<p>' . esc_html__( 'Nichts wartet auf die Veröffentlichung.', 'bebuilder-seiten-import' ) . '</p>';
 	} else {
-		echo '<form method="post" action="' . $ziel . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
-		wp_nonce_field( 'bsi_import' );
-		echo '<input type="hidden" name="action" value="bsi_import">';
+		bsi_dg_formular( $ziel );
 		bsi_admin_tabelle_auf( __( 'Bereit zum Veröffentlichen', 'bebuilder-seiten-import' ) );
-		echo '<table class="widefat striped"><thead><tr><td class="manage-column column-cb check-column"><span class="screen-reader-text">' . esc_html__( 'Veröffentlichen', 'bebuilder-seiten-import' ) . '</span></td><th>' . esc_html__( 'Inhalt', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Art', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Geändert', 'bebuilder-seiten-import' ) . '</th><th>' . esc_html__( 'Prüfen', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
+		echo '<table class="widefat striped bsi-dg-tabelle"><thead><tr><td class="manage-column column-cb check-column"><span class="screen-reader-text">' . esc_html__( 'Veröffentlichen', 'bebuilder-seiten-import' ) . '</span></td><th>' . esc_html__( 'Inhalt', 'bebuilder-seiten-import' ) . '</th></tr></thead><tbody>';
 		foreach ( $freigabe as $z ) {
 			$typ   = (string) get_post_type( $z['ziel'] );
 			$links = array();
-			if ( 'template' !== $typ ) {
+			if ( 'template' === $typ ) {
+				$links[] = '<span class="description">' . esc_html__( 'Template: keine Vorschau; wirkt nach dem Veröffentlichen auf alle Seiten.', 'bebuilder-seiten-import' ) . '</span>';
+			} else {
 				$links[] = bsi_admin_vorschau_link( $z['post_id'], $z['titel'] );
-			}
-			if ( 'aenderung' === $z['typ'] && 'template' !== $typ ) {
-				$url = get_permalink( $z['ziel'] );
+				$url     = 'aenderung' === $z['typ'] ? get_permalink( $z['ziel'] ) : '';
 				if ( $url ) {
 					$links[] = '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Live (vorher)', 'bebuilder-seiten-import' ) . bsi_admin_sr( ' ' . $z['titel'] . ' ' . __( '(öffnet in neuem Tab)', 'bebuilder-seiten-import' ) ) . '</a>';
 				}
 			}
-			if ( 'template' === $typ ) {
-				$links[] = '<span class="description">' . esc_html__( 'Template: keine Vorschau; wirkt nach dem Veröffentlichen auf alle Seiten.', 'bebuilder-seiten-import' ) . '</span>';
+			$art = 'aenderung' === $z['typ'] ? __( 'Änderung', 'bebuilder-seiten-import' ) . ( $z['geaendert'] ? ' (' . implode( ', ', $z['geaendert'] ) . ')' : '' ) : __( 'Neu', 'bebuilder-seiten-import' );
+			echo '<tr><th class="check-column"><input type="checkbox" name="bsi_freigabe[]" value="' . esc_attr( $z['schluessel'] ) . '"' . ( '' === $z['problem'] ? ' checked' : ' disabled' ) . ' aria-label="' . esc_attr( $z['titel'] ) . '"></th>';
+			echo '<td><strong>' . esc_html( $z['titel'] ) . '</strong> <code>' . esc_html( $z['pfad'] ) . '</code><br><span class="description">' . esc_html( $art ) . '</span><br>' . implode( ' · ', array_filter( $links ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+			if ( '' !== $z['problem'] ) {
+				echo '<br><span class="bsi-problem">' . esc_html( $z['problem'] ) . '</span>';
 			}
-			echo '<tr><th class="check-column"><input type="checkbox" name="bsi_freigabe[]" value="' . esc_attr( $z['schluessel'] ) . '" checked aria-label="' . esc_attr( $z['titel'] ) . '"></th>';
-			echo '<td><strong>' . esc_html( $z['titel'] ) . '</strong> <code>' . esc_html( $z['pfad'] ) . '</code></td><td>' . esc_html( 'aenderung' === $z['typ'] ? __( 'Änderung', 'bebuilder-seiten-import' ) : __( 'Neu', 'bebuilder-seiten-import' ) ) . '</td><td>' . esc_html( $z['geaendert'] ? implode( ', ', $z['geaendert'] ) : '–' ) . '</td><td>' . implode( ' · ', array_filter( $links ) ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+			echo '</td></tr>';
 		}
 		echo '</tbody></table></div>';
-		echo '<p><button class="button button-primary button-hero" name="bsi_aktion" value="durchgang_veroeffentlichen"' . bsi_admin_rueckfrage( __( 'Die ausgewählten Einträge sind sofort live. Der Stand davor bleibt gesichert; „Durchgang rückgängig“ stellt ihn wieder her. Veröffentlichen?', 'bebuilder-seiten-import' ) ) . '>' . esc_html__( 'Ausgewählte veröffentlichen', 'bebuilder-seiten-import' ) . '</button></p></form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+		if ( $waehlbar ) {
+			echo '<p class="description">' . esc_html__( 'Mit dem Klick sind die gewählten Einträge sofort live. „Durchgang rückgängig“ in Schritt 4 stellt den Stand davor wieder her.', 'bebuilder-seiten-import' ) . '</p>';
+			echo '<p><button class="button button-primary button-hero" name="bsi_aktion" value="durchgang_veroeffentlichen">' . esc_html__( 'Ausgewählte veröffentlichen', 'bebuilder-seiten-import' ) . '</button></p>';
+		}
+		echo '</form>';
 	}
 	echo '</section>';
 
-	// Schritt 5: Abschließen.
-	$live = $offen ? array_values( array_filter( $dg['veroeffentlicht'], fn( $v ) => empty( $v['zurueck'] ) ) ) : array();
-	echo '<section class="bsi-schritt' . ( $offen && ! $schreiben && ! $freigabe ? ' bsi-schritt--aktiv' : '' ) . '"><h3><span class="bsi-nr">4</span> ' . esc_html__( 'Abschließen', 'bebuilder-seiten-import' ) . '</h3>';
+	// Schritt 4: Abschließen.
+	$bereit = $offen && ! $zu_tun && ! $waehlbar;
+	bsi_dg_schritt( 4, __( 'Abschließen', 'bebuilder-seiten-import' ), $bereit ? 'aktiv' : '' );
 	if ( ! $offen ) {
 		echo '<p class="description">' . esc_html__( 'Nach dem Veröffentlichen.', 'bebuilder-seiten-import' ) . '</p>';
-	} elseif ( $schreiben || $freigabe ) {
-		echo '<p class="description">' . esc_html__( 'Nach dem Veröffentlichen.', 'bebuilder-seiten-import' ) . '</p>';
-		echo '<form method="post" action="' . $ziel . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
-		wp_nonce_field( 'bsi_import' );
-		echo '<input type="hidden" name="action" value="bsi_import">';
-		if ( $live ) {
-			echo '<button class="button" name="bsi_aktion" value="durchgang_rueckgaengig"' . bsi_admin_rueckfrage( __( 'Alle in diesem Durchgang veröffentlichten Einträge auf den Stand davor zurücksetzen (neue wieder als Entwurf)? Wirkt sofort live.', 'bebuilder-seiten-import' ) ) . '>' . esc_html( sprintf( /* translators: %d: Anzahl */ __( 'Durchgang rückgängig (%d veröffentlicht)', 'bebuilder-seiten-import' ), count( $live ) ) ) . '</button> '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
-		}
-		echo '<button class="button-link" name="bsi_aktion" value="durchgang_ende"' . bsi_admin_rueckfrage( __( 'Durchgang jetzt beenden? Bereits importierte Entwürfe bleiben erhalten.', 'bebuilder-seiten-import' ) ) . '>' . esc_html__( 'Durchgang vorzeitig beenden', 'bebuilder-seiten-import' ) . '</button></form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
 	} else {
 		if ( $live ) {
 			echo '<p>' . esc_html__( 'In diesem Durchgang veröffentlicht:', 'bebuilder-seiten-import' ) . '</p><ul class="bsi-liste">';
@@ -629,16 +951,16 @@ function bsi_dg_bereich( $ziel ) {
 			}
 			echo '</ul>';
 		}
-		echo '<p>' . esc_html__( 'Den Inhalte-Export herunterladen und für den Abgleich weitergeben, dann den Durchgang abschließen.', 'bebuilder-seiten-import' ) . '</p>';
-		echo '<form method="post" action="' . $ziel . '" class="bsi-knopfreihe">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped vom Aufrufer.
-		wp_nonce_field( 'bsi_import' );
-		echo '<input type="hidden" name="action" value="bsi_import">';
-		echo '<a class="button button-primary" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export herunterladen', 'bebuilder-seiten-import' ) . '</a>';
-		echo '<button class="button button-primary" name="bsi_aktion" value="durchgang_ende">' . esc_html__( 'Durchgang abschließen', 'bebuilder-seiten-import' ) . '</button>';
-		if ( $live ) {
-			echo '<button class="button" name="bsi_aktion" value="durchgang_rueckgaengig"' . bsi_admin_rueckfrage( __( 'Alle in diesem Durchgang veröffentlichten Einträge auf den Stand davor zurücksetzen (neue wieder als Entwurf)? Wirkt sofort live.', 'bebuilder-seiten-import' ) ) . '>' . esc_html__( 'Durchgang rückgängig', 'bebuilder-seiten-import' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Teile escaped.
+		if ( $bereit ) {
+			echo '<p>' . esc_html__( 'Den Inhalte-Export herunterladen und für den Abgleich weitergeben, dann den Durchgang abschließen.', 'bebuilder-seiten-import' ) . '</p>';
+			echo '<p><a class="button" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export herunterladen', 'bebuilder-seiten-import' ) . '</a></p>';
+		} else {
+			echo '<p class="description">' . esc_html__( 'Nach dem Veröffentlichen.', 'bebuilder-seiten-import' ) . '</p>';
 		}
-		echo '</form>';
+		bsi_dg_formular( $ziel );
+		echo '<p class="bsi-knopfreihe">';
+		bsi_dg_abschluss_knoepfe( count( $live ), $bereit );
+		echo '</p></form>';
 	}
 	echo '</section></div>';
 }

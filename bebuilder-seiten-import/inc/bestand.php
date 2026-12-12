@@ -339,8 +339,15 @@ add_action( 'admin_post_bsi_bestand', 'bsi_bestand_herunterladen' );
  * Abschnitt auf der Werkzeugseite (zugeklappt); auch ohne registriertes Projekt.
  */
 function bsi_bestand_abschnitt() {
+	// Ab 2.0.0 nur auf Anforderung berechnet (rund 270 Abfragen); die Downloads stehen immer bereit.
+	$zeigen = isset( $_GET['bsi_bestand'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nur Anzeige, nichts wird geschrieben.
+	echo '<details id="bsi-bestand" style="margin:1em 0 2em"' . ( $zeigen ? ' open' : '' ) . '><summary><strong>' . esc_html__( 'Bestandsanalyse (nur lesend)', 'bebuilder-seiten-import' ) . '</strong></summary>';
+	if ( ! $zeigen ) {
+		echo '<p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=bsi_bestand' ), 'bsi_bestand' ) ) . '">' . esc_html__( 'Als JSON herunterladen', 'bebuilder-seiten-import' ) . '</a> <a class="button" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export: Aufbau und Inhalte aller Seiten, Beiträge, Portfolio-Einträge und Templates (JSON)', 'bebuilder-seiten-import' ) . '</a></p>';
+		echo '<p><a href="' . esc_url( admin_url( 'tools.php?page=bsi-seiten-import&bsi_bestand=1#bsi-bestand' ) ) . '">' . esc_html__( 'Analyse hier anzeigen', 'bebuilder-seiten-import' ) . '</a></p></details>';
+		return;
+	}
 	$a = bsi_bestand_analyse();
-	echo '<details style="margin:1em 0 2em"><summary><strong>' . esc_html__( 'Bestandsanalyse (nur lesend)', 'bebuilder-seiten-import' ) . '</strong></summary>';
 	echo '<p>' . esc_html__( 'Zeigt, was auf dieser Website vorhanden ist. Die Analyse ändert nichts und stellt keine externen Anfragen.', 'bebuilder-seiten-import' ) . '</p>';
 	echo '<p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=bsi_bestand' ), 'bsi_bestand' ) ) . '">' . esc_html__( 'Als JSON herunterladen', 'bebuilder-seiten-import' ) . '</a> <a class="button" href="' . esc_url( bsi_aufbau_url() ) . '">' . esc_html__( 'Inhalte-Export: Aufbau und Inhalte aller Seiten, Beiträge, Portfolio-Einträge und Templates (JSON)', 'bebuilder-seiten-import' ) . '</a></p>';
 	echo '<p>' . esc_html__( 'Der Inhalte-Export liest BeBuilder-Aufbau, Inhalte, SEO-Felder und den Stand (Prüfsumme) jedes Eintrags. Grundlage, um die Website als Daten zu führen und Änderungen von Hand abzugleichen. Er ändert nichts.', 'bebuilder-seiten-import' ) . '</p>';

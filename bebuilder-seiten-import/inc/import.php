@@ -62,7 +62,7 @@ function bsi_import_betheme_fehler( $optionen ) {
 	}
 	$version = bsi_import_betheme_version();
 	if ( BSI_BETHEME_GETESTET !== $version && empty( $optionen['version_ok'] ) ) {
-		return 'BeTheme ' . $version . ' ist nicht die getestete Version ' . BSI_BETHEME_GETESTET . '. Schreiben nur mit Bestätigung „Abweichende BeTheme-Version bewusst verwenden“ (danach Regressionslauf).';
+		return 'BeTheme ' . $version . ' ist nicht die getestete Version ' . BSI_BETHEME_GETESTET . '. Schreiben nur in einem Durchgang, dessen Start die Version bestätigt (danach Regressionslauf).';
 	}
 	return '';
 }
@@ -142,6 +142,13 @@ function bsi_import_beschreibbar( $post_id ) {
  * @param array  $erg     Ergebnis, per Referenz (Hinweise).
  */
 function bsi_import_sonderseiten( $page_id, $post_id, &$erg ) {
+	if ( 'publish' !== get_post_status( $post_id ) ) {
+		// Ab 2.0.0: nie eine Website-Einstellung auf einen Entwurf setzen; das geschieht beim Veröffentlichen.
+		if ( in_array( $page_id, array( bsi_projekt( 'startseite' ), bsi_projekt( 'seite_404' ) ), true ) ) {
+			$erg['hinweise'][] = 'Start- bzw. 404-Seite wird beim Veröffentlichen festgelegt.';
+		}
+		return;
+	}
 	if ( bsi_projekt( 'startseite' ) === $page_id && ( 'page' !== get_option( 'show_on_front' ) || (int) get_option( 'page_on_front' ) !== (int) $post_id ) ) {
 		if ( '' === bsi_import_startseite_setzen( $page_id ) ) {
 			$erg['hinweise'][] = 'Als Startseite festgelegt (Einstellungen → Lesen).';

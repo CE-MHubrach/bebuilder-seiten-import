@@ -4,7 +4,7 @@
  *
  * Für News, Fachbeiträge und Stellenanzeigen, deren Inhalt als HTML (Block „Individuelles HTML“)
  * gepflegt wird, nicht im BeBuilder. Neue Einträge legt der Import als Entwurf an (Meta
- * <praefix>_beitrag_id); veröffentlicht wird in WordPress von Hand. Ist ein Eintrag veröffentlicht
+ * <praefix>_beitrag_id); veröffentlicht werden sie ab 2.0.0 im Durchgang. Ist ein Eintrag veröffentlicht
  * oder nennt er „wp_id“ (bestehender Beitrag), gilt der Ablauf „Änderungsentwurf“ (inc/aenderung.php).
  *
  * Eintrag: typ (post|portfolio), titel, slug, inhalt (HTML), optional auszug, begriffe

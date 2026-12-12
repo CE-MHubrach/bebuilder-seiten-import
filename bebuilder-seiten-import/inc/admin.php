@@ -386,14 +386,26 @@ function bsi_admin_verarbeiten() {
 		$fehler          = bsi_dg_starten( ! empty( $_POST['bsi_backup'] ) );
 		$bericht['ok']   = '' === $fehler;
 		$bericht['text'] = '' === $fehler ? __( 'Durchgang gestartet. Weiter mit Schritt 2.', 'bebuilder-seiten-import' ) : $fehler;
+	} elseif ( in_array( $teile[0], array( 'durchgang_rueckgaengig', 'durchgang_ende' ), true ) && bsi_dg_gespeichert() ) {
+		// Auch für einen abgelaufenen Durchgang: Rückgängig bleibt bis zum Abschließen möglich.
+		if ( 'durchgang_ende' === $teile[0] ) {
+			bsi_dg_beenden();
+			$bericht['ok']   = true;
+			$bericht['text'] = __( 'Durchgang abgeschlossen.', 'bebuilder-seiten-import' );
+		} else {
+			$ergebnis = bsi_dg_rueckgaengig();
+			$bericht  = array(
+				'art'      => 'ergebnis',
+				'ok'       => $ergebnis['ok'],
+				'ergebnis' => $ergebnis,
+				'optionen' => $optionen,
+			);
+		}
 	} elseif ( $schreibend && ! $dg ) {
 		$bericht['text'] = '' !== bsi_dg_ungueltig_grund() ? bsi_dg_ungueltig_grund() : __( 'Bitte zuerst oben „Durchgang starten“: Schreibende Aktionen laufen nur in einem offenen Durchgang.', 'bebuilder-seiten-import' );
 	} elseif ( 'durchgang_import' === $teile[0] ) {
-		$p        = bsi_dg_import_plan();
-		$ergebnis = bsi_import_stapel( $p['ids'], bsi_dg_optionen( $dg ), $p['bids'] );
-		$ok       = count( wp_list_filter( $ergebnis['seiten'], array( 'ok' => true ) ) );
-		bsi_import_protokolliere( 'Durchgang: Import (' . count( $p['ids'] ) . ' Seiten, ' . count( $p['bids'] ) . ' Beiträge)', $ok, count( $ergebnis['seiten'] ) );
-		$bericht = array(
+		$ergebnis = bsi_dg_importieren( $dg );
+		$bericht  = array(
 			'art'      => 'ergebnis',
 			'ok'       => $ergebnis['ok'],
 			'ergebnis' => $ergebnis,
@@ -412,18 +424,6 @@ function bsi_admin_verarbeiten() {
 				'optionen' => $optionen,
 			);
 		}
-	} elseif ( 'durchgang_rueckgaengig' === $teile[0] ) {
-		$ergebnis = bsi_dg_rueckgaengig();
-		$bericht  = array(
-			'art'      => 'ergebnis',
-			'ok'       => $ergebnis['ok'],
-			'ergebnis' => $ergebnis,
-			'optionen' => $optionen,
-		);
-	} elseif ( 'durchgang_ende' === $teile[0] ) {
-		bsi_dg_beenden();
-		$bericht['ok']   = true;
-		$bericht['text'] = __( 'Durchgang abgeschlossen. Den Inhalte-Export (falls noch nicht geschehen) über „Erweitert“ → Bestandsanalyse herunterladen und abgleichen lassen.', 'bebuilder-seiten-import' );
 	} elseif ( in_array( $teile[0], array( 'plan_alle', 'plan_geaendert', 'plan_auswahl' ), true ) ) {
 		$ids  = array_map( 'strval', array_keys( $daten['seiten'] ) );
 		$bids = array_map( 'strval', array_keys( bsi_beitr_daten() ) );
@@ -530,7 +530,7 @@ function bsi_admin_verarbeiten() {
 				if ( '' === $art || '' === $kennung ) {
 					continue;
 				}
-				$erg            = bsi_aend_veroeffentlichen( $art, $kennung, $optionen );
+				$erg            = bsi_dg_aenderung_veroeffentlichen( $art, $kennung, bsi_admin_titel( $art, $kennung ), $optionen );
 				$erg['art']     = $art;
 				$erg['page_id'] = $kennung;
 				$erg['aktion']  = 'veroeffentlichen';
@@ -579,6 +579,9 @@ function bsi_admin_verarbeiten() {
 		$bericht['text'] = __( 'Unbekannte Aktion.', 'bebuilder-seiten-import' );
 	}
 
+	if ( $schreibend ) {
+		bsi_dg_beruehrt();
+	}
 	set_transient( 'bsi_bericht_' . get_current_user_id(), $bericht, 30 * MINUTE_IN_SECONDS );
 	wp_safe_redirect( admin_url( 'tools.php?page=bsi-seiten-import' ) );
 	exit;
@@ -643,6 +646,9 @@ function bsi_admin_seite() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
+	// Beim Aufbau der Seite wird nichts geschrieben: Zustände je Eintrag nur einmal berechnen.
+	$GLOBALS['bsi_status_zwischenspeicher'] = array();
+
 	$daten   = bsi_gen_daten();
 	$version = bsi_import_betheme_version();
 	$bereit  = bsi_import_betheme_bereit();
@@ -652,7 +658,7 @@ function bsi_admin_seite() {
 	}
 	$ziel = esc_url( admin_url( 'admin-post.php' ) );
 
-	echo '<div class="wrap bsi"><style>.bsi-marke{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid;font-size:12px}.bsi-marke--success{border-color:#00a32a;background:#edfaef}.bsi-marke--info{border-color:#72aee6;background:#f0f6fc}.bsi-marke--warning{border-color:#dba617;background:#fcf9e8}.bsi-marke--error{border-color:#d63638;background:#fcf0f1}.bsi table.widefat{max-width:1100px}.bsi .bsi-knopfreihe{display:flex;flex-wrap:wrap;gap:8px;margin:1em 0}.bsi-tabelle{overflow-x:auto;max-width:100%}.bsi-tabelle code{white-space:nowrap}.bsi .button{white-space:normal;height:auto;min-height:30px;max-width:100%;text-align:start}.bsi-tabelle:focus{outline:2px solid #2271b1;outline-offset:2px}.bsi-dg{max-width:1100px;margin:1em 0 2em}.bsi-schritt{background:#fff;border:1px solid #c3c4c7;border-left:4px solid #c3c4c7;padding:.75em 1.25em;margin:0 0 .75em}.bsi-schritt h3{margin:.3em 0 .6em;font-size:1.15em}.bsi-schritt--aktiv{border-left-color:#2271b1}.bsi-schritt--fertig{border-left-color:#00a32a}.bsi-nr{display:inline-block;min-width:1.6em;height:1.6em;line-height:1.6em;border-radius:50%;background:#2271b1;color:#fff;text-align:center;margin-right:.4em;font-size:.9em}.bsi-schritt--fertig .bsi-nr{background:#00a32a}.bsi-pruefung{margin:.5em 0 1em}.bsi-pruefung li{margin:.3em 0}.bsi-erweitert{margin-top:2em;max-width:1100px}.bsi-erweitert>summary{cursor:pointer;padding:.6em 0;font-size:1.1em}.bsi .notice.inline{margin:.5em 0}</style>';
+	echo '<div class="wrap bsi"><style>.bsi-marke{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid;font-size:12px}.bsi-marke--success{border-color:#00a32a;background:#edfaef}.bsi-marke--info{border-color:#72aee6;background:#f0f6fc}.bsi-marke--warning{border-color:#dba617;background:#fcf9e8}.bsi-marke--error{border-color:#d63638;background:#fcf0f1}.bsi table.widefat{max-width:1100px}.bsi .bsi-knopfreihe{display:flex;flex-wrap:wrap;gap:8px;margin:1em 0}.bsi-tabelle{overflow-x:auto;max-width:100%}.bsi-tabelle code{white-space:nowrap}.bsi .button{white-space:normal;height:auto;min-height:30px;max-width:100%;text-align:start}.bsi-tabelle:focus{outline:2px solid #2271b1;outline-offset:2px}.bsi-dg{max-width:1100px;margin:1em 0 2em}.bsi-schritt{background:#fff;border:1px solid #c3c4c7;border-left:4px solid #c3c4c7;padding:.75em 1.25em;margin:0 0 .75em}.bsi-schritt h3{margin:.3em 0 .6em;font-size:1.15em}.bsi-schritt--aktiv{border-left-color:#2271b1}.bsi-schritt--fertig{border-left-color:#007017}.bsi-erledigt{font-weight:400;color:#007017}.bsi-problem{color:#b32d2e}.bsi-nr{display:inline-block;min-width:1.6em;height:1.6em;line-height:1.6em;border-radius:50%;background:#2271b1;color:#fff;text-align:center;margin-right:.4em;font-size:.9em}.bsi-schritt--fertig .bsi-nr{background:#007017}.bsi-pruefung{margin:.5em 0 1em}.bsi-pruefung li{margin:.3em 0}.bsi-erweitert{margin-top:2em;max-width:1100px}.bsi-erweitert>summary{cursor:pointer;padding:.6em 0;font-size:1.1em}.bsi .notice.inline{margin:.5em 0}</style>';
 	echo '<h1>' . esc_html__( 'BeBuilder Seiten-Import', 'bebuilder-seiten-import' ) . ( $daten ? ' – ' . esc_html( (string) bsi_projekt( 'name', '' ) ) : '' ) . '</h1>';
 
 	bsi_admin_tabelle_auf( __( 'Übersicht', 'bebuilder-seiten-import' ) );
@@ -660,7 +666,7 @@ function bsi_admin_seite() {
 	echo '<tr><th>' . esc_html__( 'Projekt', 'bebuilder-seiten-import' ) . '</th><td>' . esc_html( $daten ? bsi_projekt( 'name', '–' ) . ' ' . bsi_projekt( 'version', '' ) : __( 'nicht registriert', 'bebuilder-seiten-import' ) ) . '</td></tr>';
 	echo '<tr><th>' . esc_html__( 'Plugin', 'bebuilder-seiten-import' ) . '</th><td>' . esc_html( BSI_VERSION ) . ' · ' . esc_html__( 'Datenformat', 'bebuilder-seiten-import' ) . ' ' . (int) BSI_DATENFORMAT . ( '' === bsi_daten_pruefen() ? ' ✓' : '' ) . '</td></tr>';
 	echo '<tr><th>BeTheme</th><td>' . esc_html( $version ? $version : '–' ) . ( BSI_BETHEME_GETESTET === $version ? ' ✓' : ' (' . esc_html__( 'getestet:', 'bebuilder-seiten-import' ) . ' ' . esc_html( BSI_BETHEME_GETESTET ) . ')' ) . '</td></tr>';
-	echo '<tr><th>BeBuilder data storage</th><td>' . esc_html( $bereit ? ( '' === bsi_import_speicherart() ? 'Serialized (Standard)' : bsi_import_speicherart() ) : '–' ) . '</td></tr>';
+	echo '<tr><th>' . esc_html__( 'BeBuilder-Speicherart', 'bebuilder-seiten-import' ) . '</th><td>' . esc_html( $bereit ? ( '' === bsi_import_speicherart() ? 'serialisiert (Standard)' : bsi_import_speicherart() ) : '–' ) . '</td></tr>';
 	echo '<tr><th>' . esc_html__( 'Datenstand', 'bebuilder-seiten-import' ) . '</th><td>' . esc_html( $daten && isset( $daten['quellen_sha256'] ) ? substr( $daten['quellen_sha256'], 0, 12 ) : '–' ) . '</td></tr>';
 	echo '</tbody></table></div>';
 
@@ -881,7 +887,10 @@ function bsi_admin_bericht( $bericht, $ziel ) {
 		$knopf = $schreiben
 			? sprintf( /* translators: %d: Anzahl */ __( 'Ausführen: %d Eintrag/Einträge schreiben (veröffentlichte Inhalte nur als Änderungsentwurf)', 'bebuilder-seiten-import' ), count( $schreiben ) )
 			: __( 'Ausführen: nur geteilte Inhalte schreiben', 'bebuilder-seiten-import' );
-		echo '<button class="button button-primary" name="bsi_aktion" value="ausfuehren"' . disabled( ! $schreiben && ! $bericht['geteilte'], true, false ) . '>' . esc_html( $knopf ) . '</button> <a class="button-link" href="' . esc_url( admin_url( 'tools.php?page=bsi-seiten-import' ) ) . '">' . esc_html__( 'Abbrechen', 'bebuilder-seiten-import' ) . '</a></form></div>';
+		if ( ! bsi_dg_aktuell() ) {
+			echo '<p class="description">' . esc_html__( 'Ausführen ist nur in einem offenen Durchgang möglich (oben starten).', 'bebuilder-seiten-import' ) . '</p>';
+		}
+		echo '<button class="button button-primary" name="bsi_aktion" value="ausfuehren"' . disabled( ( ! $schreiben && ! $bericht['geteilte'] ) || ! bsi_dg_aktuell(), true, false ) . '>' . esc_html( $knopf ) . '</button> <a class="button-link" href="' . esc_url( admin_url( 'tools.php?page=bsi-seiten-import' ) ) . '">' . esc_html__( 'Abbrechen', 'bebuilder-seiten-import' ) . '</a></form></div>';
 		return;
 	}
 	$e        = $bericht['ergebnis'];
