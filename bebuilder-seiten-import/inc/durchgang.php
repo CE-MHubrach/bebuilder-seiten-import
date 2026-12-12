@@ -372,7 +372,7 @@ function bsi_dg_adresse_belegt( $post_id ) {
 	if ( ! $post || '' === (string) $post->post_name ) {
 		return '';
 	}
-	$name = (string) $post->post_name;
+	$name  = (string) $post->post_name;
 	$hilfe = __( 'Den belegenden Eintrag umbenennen oder löschen oder den Slug in den Daten ändern.', 'bebuilder-seiten-import' );
 	// Gleicher Typ (bei Seiten: gleiche Elternseite): WordPress würde „-2“ anhängen.
 	if ( function_exists( 'wp_unique_post_slug' ) && wp_unique_post_slug( $name, $post->ID, 'publish', $post->post_type, (int) $post->post_parent ) !== $name ) {
